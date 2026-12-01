@@ -35,6 +35,7 @@ function page() {
     },
     window: {scrollTo() {}},
     setText(node, key) { node.textContent = key; node.dataset.i18n = key; },
+    t(key) { return key === "viewRunLabel" ? "View Run {id}" : key; },
     show(name) { if (name === "login") ctx.window.RunUI.setAvailable(false); },
     AbortSignal, Date, JSON, URLSearchParams, encodeURIComponent, TextEncoder,
     fetch: async url => {
@@ -64,6 +65,27 @@ test("filters and cursor navigation use management Run endpoints", async () => {
   await p.elements.get("next-runs").handlers.click();
   assert.ok(p.calls.at(-1).includes("cursor=next-page"));
   assert.equal(p.elements.get("previous-runs").disabled, false);
+});
+
+test("application and final result filters persist in list routes and reset together", async () => {
+  const p = page(); p.run.references = [{kind: "app", id: "payment"}]; p.run.createdBy = "407936";
+  p.ctx.window.RunUI.setAvailable(true); p.ctx.window.RunUI.show(); await settle();
+  const cells = p.elements.get("run-rows").children[0].children;
+  assert.equal(cells.at(-1).children[0]["aria-label"], `View Run ${p.run.id}`);
+  assert.equal(cells[1].children[0].textContent, "payment");
+  assert.equal(cells[4].children[0].textContent, "PASS");
+  assert.equal(cells[5].children[0].textContent, "407936");
+  p.elements.get("run-app-filter").value = "payment";
+  p.elements.get("run-result-filter").value = "PASS";
+  await p.elements.get("apply-run-filters").handlers.click();
+  const url = new URL(p.calls.at(-1), "http://test");
+  assert.equal(url.searchParams.get("referenceKind"), "app");
+  assert.equal(url.searchParams.get("referenceId"), "payment");
+  assert.equal(url.searchParams.get("result"), "PASS");
+  await p.elements.get("reset-run-filters").handlers.click();
+  assert.equal(p.elements.get("run-app-filter").value, "");
+  assert.equal(p.elements.get("run-result-filter").value, "");
+  assert.equal(new URL(p.calls.at(-1), "http://test").searchParams.has("result"), false);
 });
 
 test("filters become a reloadable route when the console router is present", async () => {
@@ -243,7 +265,7 @@ test("business ID survives filtering, pagination, detail and shareable navigatio
   p.ctx.window.RunUI.route(null, new URLSearchParams({sceneKey:"recovery", businessId:business}));
   await settle();
   assert.equal(new URL(p.calls.at(-1), "http://test").searchParams.get("businessId"), business);
-  assert.equal(p.elements.get("run-rows").children[0].children[1].children[0].textContent, business);
+  assert.equal(p.elements.get("run-rows").children[0].children[0].children[0].textContent, business);
   await p.elements.get("next-runs").handlers.click();
   assert.equal(new URL(p.calls.at(-1), "http://test").searchParams.get("businessId"), business);
   const routes = []; p.ctx.window.ConsoleUI = {go(path) { routes.push(path); }};

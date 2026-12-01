@@ -8,7 +8,9 @@ trap 'exit 1' HUP INT TERM
 
 mkdir -p "$temporary/scripts"
 mkdir -p "$temporary/third_party"
-cp "$root/scripts/check-public-release.sh" "$root/scripts/package_archive.py" "$temporary/scripts/"
+mkdir -p "$temporary/docs" "$temporary/integrations"
+cp "$root/scripts/check-public-release.sh" "$root/scripts/package_archive.py" "$root/scripts/reference_rules.py" "$temporary/scripts/"
+printf '# Synthetic markers\ndomain:private-build.example\nprefix:secret_\nword:review\n' > "$temporary/reference-rules.txt"
 
 cd "$temporary"
 git init -q
@@ -48,6 +50,31 @@ grep -q 'replace the temporary Go module path' output
 printf 'module example.com/open-guardrail\n' > go.mod
 git add .
 VERSION=0.1.0 sh scripts/check-public-release.sh
+
+for marker in service.internal private-build.example secret_table_ review; do
+  for asset in docs/internal.md integrations/internal.md; do
+    mkdir -p "$(dirname "$asset")"
+    printf '%s\n' "$marker" > "$asset"
+    git add "$asset"
+    if REFERENCE_RULES_FILE="$temporary/reference-rules.txt" VERSION=0.1.0 sh scripts/check-public-release.sh >output 2>&1; then
+      echo "internal reference passed the public release gate: $asset" >&2
+      exit 1
+    fi
+    grep -q 'public release asset contains internal deployment references' output
+    git rm -f -q "$asset"
+  done
+done
+
+mkdir -p docs
+printf 'reviewable\n' > docs/internal.md
+git add docs/internal.md
+VERSION=0.1.0 sh scripts/check-public-release.sh
+REFERENCE_RULES_FILE="$temporary/reference-rules.txt" VERSION=0.1.0 sh scripts/check-public-release.sh
+if REFERENCE_RULES_FILE="$temporary/missing-rules.txt" VERSION=0.1.0 sh scripts/check-public-release.sh >output 2>&1; then
+  echo "missing explicit reference rules passed the public release gate" >&2
+  exit 1
+fi
+git rm -f -q docs/internal.md
 
 for asset in LICENSE NOTICE SECURITY.md CODE_OF_CONDUCT.md third_party/go-modules.tsv third_party/notices.tsv third_party/README.md; do
   git rm --cached -q "$asset"

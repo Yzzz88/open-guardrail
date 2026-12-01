@@ -26,13 +26,10 @@ guardrailctl run submit run_EXAMPLE --submission ./submission.json   --submissio
 
 重试与轮换规则见 [Run 指南](runs.zh-CN.md)。
 
-## 现有安装
+## 可信操作者模式
 
-已有 Scene、Spec、Run 和审计记录保持可用。旧账号、会话、引导令牌和 Project Key
-不再读取或接受；旧 Spec 的维护人列表不再限制开源独立部署的编辑。
-保留历史数据库迁移以兼容升级。
-
-## 内部集成
-
-内部 `trusted_operator_namespace` 模式仍为纯 API 模式，保留操作者处理和
-Spec 维护人校验；内部身份与权限适配器继续按原有边界工作。
+`trusted_operator_namespace` 启用纯 API 操作者模式。服务直接使用传入的
+`operator` 作为身份标识；配置值不添加前缀，也不验证身份。接入方应在传入
+操作者 ID 前完成身份验证。资源管理员权限从平台、workspace、project、
+Scene 向 Policy 继承。Policy 的 `maintainers` 仅列出直接管理员；修改
+Scene 绑定需要 Scene 或祖先资源的管理权限。

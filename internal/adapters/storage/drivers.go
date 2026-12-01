@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"sort"
+	"time"
 
 	"github.com/alibaba/open-guardrail/internal/adapters/storage/postgres"
 	"github.com/alibaba/open-guardrail/internal/adapters/storage/sqlite"
@@ -15,17 +16,53 @@ import (
 )
 
 type driverDefinition struct {
-	name               string
-	migrationDirectory string
-	versionTable       string
-	migrations         fs.FS
-	conflictClause     func(string) string
-	isDuplicate        func(error) bool
-	dialect            goose.Dialect
-	capability         capability.Storage
-	validate           func(config.Config) error
-	open               func(config.Config) (*sql.DB, error)
-	openExisting       func(config.Config) (*sql.DB, error)
+	name                 string
+	bindingUpdateColumns bool
+	migrationDirectory   string
+	versionTable         string
+	migrations           fs.FS
+	conflictClause       func(string) string
+	isDuplicate          func(error) bool
+	dialect              goose.Dialect
+	capability           capability.Storage
+	validate             func(config.Config) error
+	open                 func(config.Config) (*sql.DB, error)
+	openExisting         func(config.Config) (*sql.DB, error)
+}
+
+// Date/time columns use the deployment's local timezone. The public API
+// continues to use Unix seconds.
+func (d driverDefinition) storedTime(seconds int64) any {
+	if d.dialect == goose.DialectSQLite3 {
+		return time.Unix(seconds, 0).In(time.Local).Format("2006-01-02 15:04:05")
+	}
+	return time.Unix(seconds, 0).In(time.Local)
+}
+
+func (d driverDefinition) storedObservedTime(instant time.Time) any {
+	instant = instant.In(time.Local)
+	if d.dialect == goose.DialectSQLite3 {
+		return instant.Format("2006-01-02 15:04:05.999999")
+	}
+	return instant
+}
+
+func (d driverDefinition) storedOptionalTime(seconds *int64) any {
+	if seconds == nil {
+		return nil
+	}
+	return d.storedTime(*seconds)
+}
+
+func (d driverDefinition) addSeconds(column, seconds string) string {
+	switch d.dialect {
+	case goose.DialectSQLite3:
+		return "datetime(" + column + ", '+' || " + seconds + " || ' seconds')"
+	case goose.DialectPostgres:
+		return "CAST(" + column + " AS TIMESTAMPTZ) + (" + seconds + ") * INTERVAL '1 second'"
+	default:
+		return "DATE_ADD(" + column + ", INTERVAL " + seconds + " SECOND)"
+	}
 }
 
 var driverRegistry = map[string]driverDefinition{
@@ -86,11 +123,12 @@ func registeredDrivers() []driverDefinition {
 		}
 		drivers = append(drivers, driverDefinition{
 			name: d.Name, dialect: d.Dialect, migrations: d.Migrations, versionTable: d.VersionTable,
-			capability:     capability.Storage{SupportLevel: capability.SupportOfficialShared, MultiInstance: false},
-			validate:       func(c config.Config) error { return d.Validate(options(c)) },
-			open:           func(c config.Config) (*sql.DB, error) { return d.Open(options(c)) },
-			openExisting:   func(c config.Config) (*sql.DB, error) { return d.OpenExisting(options(c)) },
-			conflictClause: d.ConflictClause, isDuplicate: d.IsDuplicate,
+			bindingUpdateColumns: d.BindingUpdateColumns,
+			capability:           capability.Storage{SupportLevel: capability.SupportOfficialShared, MultiInstance: false},
+			validate:             func(c config.Config) error { return d.Validate(options(c)) },
+			open:                 func(c config.Config) (*sql.DB, error) { return d.Open(options(c)) },
+			openExisting:         func(c config.Config) (*sql.DB, error) { return d.OpenExisting(options(c)) },
+			conflictClause:       d.ConflictClause, isDuplicate: d.IsDuplicate,
 		})
 	}
 	sort.Slice(drivers, func(i, j int) bool { return drivers[i].name < drivers[j].name })

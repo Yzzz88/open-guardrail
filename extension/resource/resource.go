@@ -17,6 +17,9 @@ var ErrUnavailable = errors.New("binding candidate provider unavailable")
 
 // Reference shares the core binding identity and validation.
 type Reference = coreresource.Reference
+type RunReference = coreresource.RunReference
+
+var ValidRunReferences = coreresource.ValidRunReferences
 
 type ResolveRequest struct {
 	SceneKey  string          `json:"sceneKey"`

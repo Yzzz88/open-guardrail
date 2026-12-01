@@ -84,11 +84,11 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if _, err := repo.SetPolicyArchived(ctx, scope, initialized.Policy.ID, true); !errors.Is(err, spec.ErrConflict) {
 		t.Fatalf("archive default=%v", err)
 	}
-	alternate, created, err := repo.CreatePolicy(ctx, scope, "recovery", "alternate", "alternate", "policy-1")
+	alternate, created, err := repo.CreatePolicy(ctx, scope, "recovery", "alternate", "policy-1")
 	if err != nil || !created {
 		t.Fatalf("policy=%+v created=%v err=%v", alternate, created, err)
 	}
-	alternateAgain, created, err := repo.CreatePolicy(ctx, scope, "recovery", "alternate", "alternate", "policy-1")
+	alternateAgain, created, err := repo.CreatePolicy(ctx, scope, "recovery", "alternate", "policy-1")
 	if err != nil || created || alternateAgain.ID != alternate.ID {
 		t.Fatalf("replay=%+v created=%v err=%v", alternateAgain, created, err)
 	}
@@ -124,6 +124,9 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if err != nil || scene.DefaultPolicyID == nil || *scene.DefaultPolicyID != alternate.ID {
 		t.Fatalf("default=%+v err=%v", scene, err)
 	}
+	if _, err := repo.SetDefaultPolicy(ctx, scope, "recovery", initialized.Policy.ID, &initialized.Policy.ID); !errors.Is(err, spec.ErrConflict) {
+		t.Fatalf("stale default update: %v", err)
+	}
 	suspended, err := repo.SavePolicyDraft(ctx, scope, initialized.Policy.ID, sampleSpec)
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +161,14 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	ttl, err := repo.SetSceneTTL(ctx, scope, "recovery", 604800)
 	if err != nil || ttl.RunTTLSeconds != 604800 {
 		t.Fatalf("ttl=%+v err=%v", ttl, err)
+	}
+	renamed, err := repo.RenameScene(ctx, scope, "recovery", "Renamed recovery")
+	if err != nil || renamed.Key != "recovery" || renamed.Name != "Renamed recovery" {
+		t.Fatalf("rename=%+v err=%v", renamed, err)
+	}
+	var renameAudits int
+	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type='scene_name_changed' AND resource_type='scene' AND resource_id=$1 AND actor_id=$2", "recovery", scope.ActorID).Scan(&renameAudits); err != nil || renameAudits != 1 {
+		t.Fatalf("rename audit count=%d err=%v", renameAudits, err)
 	}
 	for _, event := range []struct{ name, kind, id string }{
 		{"scene_initialized", "scene", "recovery"},

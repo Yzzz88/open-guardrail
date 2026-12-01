@@ -33,8 +33,8 @@ func TestStandaloneEditsLegacyMaintainedPolicy(t *testing.T) {
 	if response.Code != 200 {
 		t.Fatalf("legacy Policy inaccessible: %d %s", response.Code, response.Body.String())
 	}
-	// Enterprise scopes still enforce the original maintainer list.
+	// A restricted scope still requires a direct or inherited resource administrator grant.
 	if _, err := svc.SavePolicyDraft(ctx, spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "stranger"}, initial.Policy.ID, ""); err == nil {
-		t.Fatal("maintainer boundary removed from enterprise scope")
+		t.Fatal("restricted scope allowed a caller without resource administration")
 	}
 }

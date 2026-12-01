@@ -51,5 +51,10 @@ func (s *server) submissionScope(w http.ResponseWriter, r *http.Request, runID s
 		s.modelRunError(w, r, err)
 		return runapp.Scope{}, false
 	}
+	requested := requestWorkspaceScope(r)
+	if scope.WorkspaceID != requested.workspaceID || (requested.projectID != "" && scope.ProjectID != requested.projectID) {
+		s.modelRunError(w, r, runapp.ErrNotFound)
+		return runapp.Scope{}, false
+	}
 	return scope, true
 }

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/fstest"
 
@@ -22,6 +23,13 @@ func TestBindingMigrationPreservesExistingPolicyAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var originalWorkspaceID, originalProjectID int64
+	if err := old.db.QueryRowContext(ctx, "SELECT id FROM workspace WHERE workspace_id='default'").Scan(&originalWorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.db.QueryRowContext(ctx, "SELECT id FROM project WHERE project_id='default'").Scan(&originalProjectID); err != nil {
+		t.Fatal(err)
+	}
 	scope := spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "admin"}
 	// Seed the old schema directly: the current repository requires newer columns.
 	for _, query := range []string{
@@ -37,7 +45,7 @@ func TestBindingMigrationPreservesExistingPolicyAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := old.db.ExecContext(ctx, `INSERT INTO policy_revision(policy_revision_id,policy_id,status,revision_number,yaml,canonical_json,digest,updated_by,updated_at,published_by,published_at)
- SELECT 'rev_legacy',id,'PUBLISHED',1,$1,$2,$3,'admin',1,'admin',1 FROM policy WHERE policy_id='pol_legacy'`, sampleSpec, canonical, digest); err != nil {
+ SELECT 'rev_legacy',id,'PUBLISHED',1,$1,$2,$3,'admin',datetime(1,'unixepoch'),'admin',datetime(1,'unixepoch') FROM policy WHERE policy_id='pol_legacy'`, sampleSpec, canonical, digest); err != nil {
 		t.Fatal(err)
 	}
 	for _, query := range []string{
@@ -49,7 +57,7 @@ func TestBindingMigrationPreservesExistingPolicyAndRevision(t *testing.T) {
 		}
 	}
 	if _, err := old.db.ExecContext(ctx, `INSERT INTO guardrail_run(run_id,workspace_id,project_id,scene_key,policy_id,policy_revision_id,spec_digest,status,change_set_json,change_set_digest,idempotency_key,request_digest,run_ttl_seconds,deadline_at,decision_ttl_seconds,created_by,created_at)
- SELECT 'run_legacy',p.workspace_id,p.project_id,p.scene_key,p.id,r.id,r.digest,'OPEN','{}',$1,'legacy',$2,sc.run_ttl_seconds,1+sc.run_ttl_seconds,900,'admin',1 FROM policy p JOIN scene sc ON sc.default_policy_id=p.id JOIN policy_revision r ON r.id=p.active_revision_id WHERE p.policy_id='pol_legacy'`, modelDigest("{}"), modelDigest("legacy")); err != nil {
+ SELECT 'run_legacy',p.workspace_id,p.project_id,p.scene_key,p.id,r.id,r.digest,'OPEN','{}',$1,'legacy',$2,sc.run_ttl_seconds,datetime(1+sc.run_ttl_seconds,'unixepoch'),900,'admin',datetime(1,'unixepoch') FROM policy p JOIN scene sc ON sc.default_policy_id=p.id JOIN policy_revision r ON r.id=p.active_revision_id WHERE p.policy_id='pol_legacy'`, modelDigest("{}"), modelDigest("legacy")); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {
@@ -60,6 +68,17 @@ func TestBindingMigrationPreservesExistingPolicyAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer upgraded.Close()
+	var migratedWorkspaceID, migratedProjectID int64
+	if err := upgraded.db.QueryRowContext(ctx, "SELECT id FROM workspace WHERE workspace_id='default'").Scan(&migratedWorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgraded.db.QueryRowContext(ctx, "SELECT id FROM project WHERE project_id='default'").Scan(&migratedProjectID); err != nil {
+		t.Fatal(err)
+	}
+	if migratedWorkspaceID != originalWorkspaceID || migratedProjectID != originalProjectID {
+		t.Fatalf("schema migration changed numeric ownership: old=%d/%d new=%d/%d", originalWorkspaceID, originalProjectID, migratedWorkspaceID, migratedProjectID)
+	}
+	scope.WorkspaceID, scope.ProjectID = "default", "default"
 	revision, err := upgraded.Specs().GetPolicyRevision(ctx, scope, "rev_legacy")
 	if err != nil || revision.YAML != sampleSpec {
 		t.Fatalf("upgrade changed Spec: %+v %v", revision, err)
@@ -72,13 +91,17 @@ func TestBindingMigrationPreservesExistingPolicyAndRevision(t *testing.T) {
 	if err != nil || len(page.Items) != 0 {
 		t.Fatalf("new binding table: %+v %v", page, err)
 	}
-	if p, err := upgraded.Specs().GetPolicy(ctx, scope, "pol_legacy"); err != nil || p.SpecKey != "" {
-		t.Fatalf("upgrade rewrote legacy identity: %+v %v", p, err)
+	if p, err := upgraded.Specs().GetPolicy(ctx, scope, "pol_legacy"); err != nil || p.ID != "pol_legacy" {
+		t.Fatalf("upgrade rewrote Policy identity: %+v %v", p, err)
 	}
+	if _, err := upgraded.Specs().SavePolicyDraft(ctx, scope, "pol_legacy", sampleSpec); !errors.Is(err, spec.ErrForbidden) {
+		t.Fatalf("legacy policy unexpectedly gained an administrator: %v", err)
+	}
+	scope.Unrestricted = true
 	if _, err := upgraded.Specs().SavePolicyDraft(ctx, scope, "pol_legacy", sampleSpec); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := upgraded.Specs().GetPolicy(ctx, scope, "pol_legacy"); err != nil || p.SpecKey != "recovery" {
-		t.Fatalf("first write did not register legacy identity: %+v %v", p, err)
+	if p, err := upgraded.Specs().GetPolicy(ctx, scope, "pol_legacy"); err != nil || p.ID != "pol_legacy" {
+		t.Fatalf("first write changed Policy identity: %+v %v", p, err)
 	}
 }

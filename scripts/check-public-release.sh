@@ -9,7 +9,11 @@ fail() {
 
 test -f LICENSE || fail "LICENSE is missing"
 script_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-"${PYTHON:-python3}" "$script_root/scripts/package_archive.py" --check-public-assets || fail "public assets are incomplete or not tracked"
+if test -n "${REFERENCE_RULES_FILE:-}"; then
+  "${PYTHON:-python3}" "$script_root/scripts/package_archive.py" --check-public-assets --rules-file "$REFERENCE_RULES_FILE" || fail "public assets are incomplete or not tracked"
+else
+  "${PYTHON:-python3}" "$script_root/scripts/package_archive.py" --check-public-assets || fail "public assets are incomplete or not tracked"
+fi
 test -f SECURITY.md || fail "SECURITY.md is missing"
 test -f CODE_OF_CONDUCT.md || fail "CODE_OF_CONDUCT.md is missing"
 test -f third_party/go-modules.tsv || fail "dependency license inventory is missing"

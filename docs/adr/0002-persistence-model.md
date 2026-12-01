@@ -4,14 +4,24 @@ Status: accepted.
 
 ## Identifiers and relationships
 
-All model tables use generated integer `id` primary keys. The singleton
-`identity_state.id` remains fixed at 1. SQLite uses `INTEGER ... AUTOINCREMENT`;
-PostgreSQL uses `BIGINT ... AS IDENTITY`. In `auto` mode, Goose records the
-migration version.
+All model tables use generated integer `id` primary keys. SQLite uses
+`INTEGER ... AUTOINCREMENT`; PostgreSQL uses `BIGINT ... AS IDENTITY`.
+In `auto` mode, Goose records the migration version.
+
+Stored instants use the deployment's local timezone in SQLite `DATETIME`
+columns (`submission.payload_json` retains the exact RFC3339 value) and
+`TIMESTAMPTZ` in PostgreSQL. PostgreSQL preserves the instant; its displayed
+timezone follows the database session. SQLite constraints use `unixepoch()`,
+requiring SQLite 3.38+ (satisfied by the embedded `modernc.org/sqlite`).
+Duration fields such as `run_ttl_seconds` remain integer seconds. API time
+fields continue to use Unix seconds. SQLite deployments must keep the process
+local timezone stable across writes and reads. Timezone-less columns cannot
+disambiguate repeated wall times during a daylight-saving transition; use a
+zone without such transitions. First-version checks for a new database are in
+[`../operations/local-datetime-cutover.md`](../operations/local-datetime-cutover.md).
 
 Public identifiers remain stable unique business columns:
-`workspace.workspace_id`, `project.project_id`, `local_user.user_id`,
-`project_api_key.api_key_id`, `policy.policy_id`,
+`workspace.workspace_id`, `project.project_id`, `policy.policy_id`,
 `policy_revision.policy_revision_id`, `guardrail_run.run_id` and
 `submission.submission_id`. HTTP and CLI identifiers remain strings. SQL
 repositories resolve those identifiers at the storage boundary and project them
@@ -44,10 +54,14 @@ A partial unique index permits at most one DRAFT per Policy. Saving edits that
 same row. Publication locks the parent, checks the exact reviewed YAML, assigns
 one number and changes the row to PUBLISHED without changing its identity.
 The next edit creates a new DRAFT. Published rows cannot be updated or deleted.
-Only published Revisions may be active. A Run may select a valid Draft; its
-`guardrail_run.spec_yaml` and `spec_canonical_json` snapshot preserve the tested
-content and digest when the Draft changes or is published. Published history
-still excludes Drafts.
+Only published Revisions may be active. Every new Run freezes the selected
+Revision's YAML and canonical JSON in `guardrail_run.spec_yaml` and
+`spec_canonical_json`. Draft Runs preserve the tested content when the Draft
+changes or is published. Runs created before this change may have NULL snapshot
+columns and continue to read from their Revision. Draft Run reads omit source
+metadata and publication fields, while `updated_by` and `updated_at` continue
+to describe the current Revision row rather than the frozen Run content.
+Published history still excludes Drafts.
 
 Trusted direct publication creates a PUBLISHED row without modifying an existing
 human draft. Publication and activation remain separate operations. Policy
@@ -72,10 +86,15 @@ Submission idempotency remains enforced in their own tables.
 
 ## Initialization
 
-Each supported database has one `00001_initial.sql` that creates the final 15
-model tables, including the singleton identity state. Goose records initialization
-version 1. There is no historical schema conversion or data backfill.
+Each supported database has a `00001_initial.sql` for its base schema. Later
+numbered migrations add the remaining tables and schema changes. In `auto`
+mode, Goose applies the migration chain and records the applied versions. There
+is no historical schema conversion or data backfill.
 
-With automatic initialization the service installs this schema before opening
-its listener. External mode requires the same schema and version metadata to be
-prepared in advance. Neither mode downgrades an unexpected schema.
+With automatic initialization the service installs the schema before opening
+its listener and rejects a migration version newer than the embedded chain.
+`external` mode requires a compatible schema prepared in advance, but does not
+run migrations or require migration-version records.
+
+The first user version starts with a new database. Historical development
+schemas with integer-second time columns are outside the supported setup path.

@@ -18,7 +18,7 @@ guardrailctl audit export --server http://127.0.0.1:8080 \
   --output ./audit-page.json
 ```
 
-`--resource-id` 指审计记录里的 ID。绑定事件使用 `sceneKey + "\n" + kind + "\n" + resourceId` 的 SHA-256；记录详情包含场景和变更前后的绑定。
+`--actor-id` 等筛选条件按存储值精确匹配。`--resource-id` 指审计记录里的 ID。绑定事件使用 `sceneKey + "\n" + kind + "\n" + resourceId` 的 SHA-256；记录详情包含场景和变更前后的绑定。
 
 结果按事件 ID 倒序排列，每页默认 20 条，上限 100 条。将 `nextCursor` 传给 `--cursor` 获取下一页，保持项目与筛选条件一致。新插入的事件不会导致后续旧页重复。每次导出一页；页面导出时重新查询，第一页可能包含新事件。继续导出时使用响应中的游标，另存为新文件。
 

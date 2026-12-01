@@ -27,15 +27,17 @@ type Options struct {
 // suffix used by an idempotent INSERT. IsDuplicate handles a duplicate-key error
 // when that INSERT is deliberately left unchanged.
 type Definition struct {
-	Name           string
-	Dialect        goose.Dialect
-	Migrations     fs.FS
-	VersionTable   string
-	Validate       func(Options) error
-	Open           func(Options) (*sql.DB, error)
-	OpenExisting   func(Options) (*sql.DB, error)
-	ConflictClause func(columns string) string
-	IsDuplicate    func(error) bool
+	Name string
+	// BindingUpdateColumns records the actor and update time on binding writes.
+	BindingUpdateColumns bool
+	Dialect              goose.Dialect
+	Migrations           fs.FS
+	VersionTable         string
+	Validate             func(Options) error
+	Open                 func(Options) (*sql.DB, error)
+	OpenExisting         func(Options) (*sql.DB, error)
+	ConflictClause       func(columns string) string
+	IsDuplicate          func(error) bool
 }
 
 var registry = struct {

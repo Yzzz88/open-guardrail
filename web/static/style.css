@@ -116,6 +116,34 @@ tbody tr:hover { background: #fafafa; }
 .run-filters label { flex: 1; display: grid; gap: 7px; margin: 0; min-width: 180px; }
 .run-filters input, .run-filters select { width: 100%; height: var(--control-height); margin-top: 0; }
 .run-filters button { margin-left: auto; margin-top: 22px; }
+.run-filters { gap: 12px; align-items: end; }
+.run-filters label { min-width: 140px; margin: 0; }
+.run-filters label:first-child, .run-filters label:nth-child(2) { min-width: 190px; }
+.run-filters .field-hint { margin: 4px 0 0; }
+.run-filter-actions { display: flex; align-items: center; gap: 8px; padding-bottom: 1px; }
+.run-filter-actions button { margin: 0; white-space: nowrap; }
+.run-list-heading { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 10px; color: var(--muted); }
+.run-count { padding: 5px 10px; border-radius: 999px; background: var(--surface-subtle); font-size: 12px; }
+.run-list-table { min-width: 860px; }
+.run-list-table th { background: #f8f9fa; }
+.run-list-table td { vertical-align: middle; }
+.run-list-table .run-business { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.run-id-subtitle { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.run-list-table .badge { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.result-pass { color: #138146; background: #e7f9eb; }
+.result-blocked { color: #ae3535; background: #fff0ee; }
+.result-unknown { color: #c46a0a; background: #fff4e4; }
+.run-created-at { white-space: nowrap; }
+.run-open { color: var(--muted); font-size: 25px; line-height: 1; min-width: 32px; }
+@media (max-width: 800px) {
+ .run-filters label { flex-basis: calc(50% - 12px); }
+ .run-filter-actions { width: 100%; }
+ .run-filter-actions button { flex: 1; }
+}
+@media (max-width: 520px) {
+ .run-filters label { flex-basis: 100%; }
+ .run-list-heading { padding: 14px 16px 8px; }
+}
 .pagination { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #f4f4f5; }
 #run-message { min-height: 22px; font-size: 13px; }
 #run-message[data-state="loading"] { color: var(--muted); }

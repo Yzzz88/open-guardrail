@@ -18,7 +18,7 @@ New Run credentials stay in this directory. See Getting started for example
 Resource bindings select the Policy/Revision at creation; entirely unbound resources
 use the Scene default active Revision. See [bindings](extensions.md#resource-bindings).
 An HTTP caller may explicitly select a published or valid Draft Revision through
-`policyRevisionRef`. The current CLI has no explicit-Revision flag. Explicit
+`policySelection.revisionId`. The current CLI has no explicit-Revision flag. Explicit
 selection requires a Run scope with revision-selection permission; the HTTP
 management route grants it to the configured trusted operator (or the local
 operator in direct-access mode).
@@ -31,19 +31,34 @@ POST /runtime/v1alpha1/runs
 Idempotency-Key: test-draft-1
 Content-Type: application/json
 
-{"sceneKey":"recovery","changeSet":{},"policyRevisionRef":{"policyRevisionId":"<draft-id>"}}
+{"sceneKey":"recovery","changeSet":{},"policySelection":{"revisionId":"<draft-id>"}}
 ```
 
 Alternatively, `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`
 with `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`;
-then create a Run with a matching `resources` entry and no `policyRevisionRef`.
+then create a Run with a matching `policySelection.resources` entry and no
+`policySelection.revisionId`.
 `allowDraft` only permits creating that pinned binding. In trusted-operator mode,
 the caller must be a maintainer of the Draft's Policy; without `allowDraft`,
 binding a Draft is rejected. Unbound resources and active-Revision bindings
 continue to select published Revisions. The Draft must be valid when the Run is
-created. The Run freezes its YAML, canonical Spec and digest at creation, while
+created. The Run freezes its YAML, canonical Spec, digest and metadata at creation, while
 the Draft itself remains editable. Later Draft edits or publication do not change
 the Run's assessment input.
+
+Run creation accepts optional `policySelection.resources` for trusted binding
+selection and independent `references` for external objects. Each reference has
+only `kind` and `id`; up to 100 distinct `(kind, id)` pairs are accepted.
+References do not select a Policy, establish ownership, or grant access.
+The top-level `resources` and `policyRevisionRef` request fields have been removed
+in v1alpha1. Callers must migrate to `policySelection` before upgrading; requests
+using the removed fields return 400.
+
+For example, create a Run with binding candidates and a separate external reference:
+
+```json
+{"sceneKey":"recovery","changeSet":{},"policySelection":{"resources":[{"kind":"application","id":"app-1"}]},"references":[{"kind":"release","id":"release-1"}]}
+```
 
 ```sh
 guardrailctl run create \
@@ -53,8 +68,19 @@ guardrailctl run create \
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
 guardrailctl run list \
-  --scene recovery --status FINISHED --limit 20
+  --scene recovery --status FINISHED --limit 20 \
+  --reference-kind release --reference-id release-1
 ```
+
+Use `guardrailctl run create --resources ./binding-candidates.json` for binding
+selection and `--references ./references.json` for the external object array.
+`run list` accepts `--reference-kind` and `--reference-id` together to find Runs
+associated with one object; the same paired filter is available as
+`referenceKind` and `referenceId` on `GET /runtime/v1alpha1/runs`.
+The console uses `referenceKind=app` and `referenceId` for the application filter.
+Both Run list APIs accept `result=PASS|BLOCKED|UNKNOWN` for an exact final
+verdict filter. An unexpired OPEN Run has no final verdict; an overdue OPEN Run
+matches `UNKNOWN` because its effective status is `EXPIRED`.
 
 Run lists contain bounded summaries with `changeSetDigest`, not the potentially
 large `changeSet`. Use `run get` or `GET /runtime/v1alpha1/runs/{runId}` to read

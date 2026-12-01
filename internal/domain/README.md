@@ -6,7 +6,7 @@ requirements and verdict-to-decision aggregation. See its
 [implementation notes](run/README.md).
 
 Domain packages own reusable business rules and value types. They do not import
-HTTP handlers, SQL adapters, deployment configuration or enterprise SDKs. Document
+HTTP handlers, SQL adapters, deployment configuration or provider SDKs. Document
 format parsing belongs with the document rules; external IO belongs in adapters.
 
 Keep publication workflows and transaction ports in application packages. Move

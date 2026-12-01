@@ -51,14 +51,9 @@ func TestDefaultProjectPreparedWithoutAdministrator(t *testing.T) {
 			if err := store.db.QueryRowContext(ctx, defaultProjectSQL).Scan(&workspace, &project, &workspaceName, &projectName); err != nil || workspaceName != "Default" || projectName != "Default" {
 				t.Fatalf("defaults missing before administrator setup: %v", err)
 			}
-			var users int
-			if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM local_user").Scan(&users); err != nil || users != 0 {
-				t.Fatalf("default project initialized a local account: %d %v", users, err)
-			}
 			for _, query := range []string{
 				"UPDATE workspace SET name='Existing workspace' WHERE workspace_id='default'",
 				"UPDATE project SET name='Existing project' WHERE project_id='default'",
-				"DROP TABLE identity_state",
 			} {
 				if _, err := store.db.ExecContext(ctx, query); err != nil {
 					t.Fatal(err)
@@ -95,13 +90,8 @@ func TestDefaultProjectRecoversPartialInitialization(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer store.Close()
-					for _, query := range []string{"DROP TABLE identity_state"} {
-						if _, err := store.db.ExecContext(ctx, query); err != nil {
-							t.Fatal(err)
-						}
-					}
 					resetDefaultProject(t, c, store, true)
-					// Exercise concurrent empty initialization without an identity lock.
+					// Exercise concurrent empty initialization.
 					var group sync.WaitGroup
 					for range 8 {
 						group.Go(func() {

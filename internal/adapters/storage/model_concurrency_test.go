@@ -51,10 +51,10 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 				return err
 			})
 			burst(func() error {
-				_, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Other", "other", "create")
+				_, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Other", "create")
 				return err
 			})
-			policy, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Other", "other", "create")
+			policy, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Other", "create")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,7 +66,7 @@ func TestModelConcurrentIdempotency(t *testing.T) {
 			if err != nil || len(history.Items) != 1 {
 				t.Fatalf("history=%v err=%v", history, err)
 			}
-			if _, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Different", "other", "create"); !errors.Is(err, spec.ErrConflict) {
+			if _, _, err := store.Specs().CreatePolicy(ctx, scope, "recovery", "Different", "create"); !errors.Is(err, spec.ErrConflict) {
 				t.Fatalf("conflicting create: %v", err)
 			}
 			runScope := runapp.Scope{WorkspaceID: "w", ProjectID: "p", ActorID: "agent"}

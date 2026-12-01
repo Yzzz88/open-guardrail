@@ -25,7 +25,7 @@ func TestSpecMaintainersControlEveryWrite(t *testing.T) {
 			if !slices.Equal(initial.Policy.Maintainers, []string{"owner"}) {
 				t.Fatal("initializer lost creator")
 			}
-			policy, _, err := seed.CreatePolicy(ctx, owner, "recovery", "Editable", "editable", "new")
+			policy, _, err := seed.CreatePolicy(ctx, owner, "recovery", "Editable", "new")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,6 +41,7 @@ func TestSpecMaintainersControlEveryWrite(t *testing.T) {
 			stranger := owner
 			stranger.ActorID = "platform-admin"
 			attempts := []func() error{
+				func() error { _, e := service.RenamePolicy(ctx, stranger, policy.ID, "Forged name"); return e },
 				func() error { _, e := service.SavePolicyDraft(ctx, stranger, policy.ID, "changed"); return e },
 				func() error {
 					_, _, e := service.PublishPolicyRevision(ctx, stranger, policy.ID, editableSpec, "forged-direct", false)
@@ -71,6 +72,13 @@ func TestSpecMaintainersControlEveryWrite(t *testing.T) {
 			}
 			editor := owner
 			editor.ActorID = "editor"
+			renamed, err := service.RenamePolicy(ctx, editor, policy.ID, "Renamed policy")
+			if err != nil || renamed.Name != "Renamed policy" || renamed.ID != policy.ID || renamed.ActiveRevisionID != nil {
+				t.Fatalf("rename policy: %+v %v", renamed, err)
+			}
+			if _, err := service.RenamePolicy(ctx, editor, policy.ID, "  "); !errors.Is(err, spec.ErrInvalid) {
+				t.Fatalf("blank policy name: %v", err)
+			}
 			if _, err := service.GetPolicy(ctx, editor, policy.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -82,6 +90,9 @@ func TestSpecMaintainersControlEveryWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := service.ActivatePolicyRevision(ctx, editor, policy.ID, second.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.SetResourceAdmins(ctx, owner, spec.Target{ResourceType: spec.ResourceScene, ResourceID: owner.ProjectID + ":recovery"}, []string{"editor"}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := service.SetPolicyMaintainers(ctx, editor, policy.ID, []string{"editor"}); err != nil {

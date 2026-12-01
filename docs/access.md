@@ -30,15 +30,12 @@ Credential files must be private regular files with mode `0600`. Store them outs
 the checkout. A Run credential is accepted only by its Run's Submission endpoint.
 For retries and rotation, see [Runs](runs.md#run-retry-and-credential-recovery).
 
-## Existing installations
+## Trusted-operator mode
 
-Existing Scenes, Specs, Runs and audit records remain in place. Stored local
-accounts, sessions, bootstrap tokens and Project keys are no longer read or
-accepted. An old Policy's maintainer list does not prevent standalone editing.
-Historical schema migrations remain compatible with existing databases.
-
-## Enterprise integrations
-
-`trusted_operator_namespace` retains API-only operator handling and per-Policy
-maintainer checks. Enterprise identity and authorization adapters continue to
-enforce their own access controls.
+`trusted_operator_namespace` enables API-only operator handling. The service
+uses the supplied operator ID directly; this setting does not verify identity
+or prefix the ID. An integration must authenticate callers before passing their
+IDs to the service. Resource administrators inherit management rights from
+platform, workspace, project and Scene to Policy. Policy `maintainers` lists
+only direct Policy administrators. Scene bindings require Scene or ancestor
+administration.

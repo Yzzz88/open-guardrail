@@ -30,7 +30,7 @@ func TestCallerResourceBindingsAndPrivilegedOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "bound", "policy")
+	p, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "policy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,10 +79,10 @@ func TestCallerResourceBindingsAndPrivilegedOverride(t *testing.T) {
 		}
 	}
 	body := base()
-	body["resources"] = []resource.Reference{ref}
+	body["policySelection"] = map[string]any{"resources": []resource.Reference{ref}}
 	expectPolicy(call("bound", "", body), p.ID)
 	expectPolicy(call("omitted", "", base()), initial.Policy.ID)
-	body["resources"] = []resource.Reference{{Kind: "application", ID: "unbound"}}
+	body["policySelection"] = map[string]any{"resources": []resource.Reference{{Kind: "application", ID: "unbound"}}}
 	expectPolicy(call("unbound", "", body), initial.Policy.ID)
 
 	// Legal ChangeSet and reference limits must also fit the HTTP envelope.
@@ -92,7 +92,7 @@ func TestCallerResourceBindingsAndPrivilegedOverride(t *testing.T) {
 	}
 	body = base()
 	body["changeSet"] = map[string]string{"payload": strings.Repeat("x", 250<<10)}
-	body["resources"] = refs
+	body["policySelection"] = map[string]any{"resources": refs}
 	expectPolicy(call("large-context", "", body), initial.Policy.ID)
 	body["changeSet"] = map[string]string{"payload": strings.Repeat("x", rundomain.MaxChangeSetBytes)}
 	if w := call("oversized-context", "", body); w.Code != 400 {
@@ -101,17 +101,63 @@ func TestCallerResourceBindingsAndPrivilegedOverride(t *testing.T) {
 
 	for _, refs := range [][]resource.Reference{{ref, ref}, {{Kind: "Invalid", ID: "x"}}} {
 		body = base()
-		body["resources"] = refs
+		body["policySelection"] = map[string]any{"resources": refs}
 		if w := call("invalid-resources", "", body); w.Code != 400 {
 			t.Fatalf("invalid resources accepted: %d", w.Code)
 		}
 	}
 	body = base()
-	body["policyRevisionRef"] = map[string]string{"policyRevisionId": initial.Revision.ID}
+	body["policySelection"] = map[string]string{"revisionId": initial.Revision.ID}
 
 	expectPolicy(call("trusted-override", "", body), initial.Policy.ID)
-	body["resources"] = []resource.Reference{ref}
+	body["policySelection"] = map[string]any{"revisionId": initial.Revision.ID, "resources": []resource.Reference{ref}}
 	if w := call("mixed-selection", "", body); w.Code != 400 {
 		t.Fatalf("resource and explicit selection combined: %d", w.Code)
+	}
+	body = base()
+	body["resources"] = []resource.Reference{ref}
+	if w := call("removed-top-level-resources", "", body); w.Code != 400 {
+		t.Fatalf("removed top-level resources accepted: %d", w.Code)
+	}
+	body = base()
+	body["policyRevisionRef"] = map[string]string{"policyRevisionId": initial.Revision.ID}
+	if w := call("removed-top-level-revision", "", body); w.Code != 400 {
+		t.Fatalf("removed top-level revision accepted: %d", w.Code)
+	}
+	body = base()
+	body["references"] = []map[string]string{{"kind": "repo", "id": "org/payment", "displayName": "removed"}}
+	if w := call("removed-reference-display-name", "", body); w.Code != 400 {
+		t.Fatalf("removed reference displayName accepted: %d", w.Code)
+	}
+	body = base()
+	body["references"] = []map[string]string{{"kind": "repo", "id": "org/payment", "uri": "https://example.com/repo"}}
+	if w := call("removed-reference-uri", "", body); w.Code != 400 {
+		t.Fatalf("removed reference uri accepted: %d", w.Code)
+	}
+	body = base()
+	body["references"] = []map[string]string{{"kind": "repo", "id": "org/payment"}, {"kind": "app", "id": "payment"}}
+	first := call("references-replay", "", body)
+	if first.Code != 201 {
+		t.Fatalf("create with references: %d %s", first.Code, first.Body.String())
+	}
+	body["references"] = []map[string]string{{"kind": "app", "id": "payment"}, {"kind": "repo", "id": "org/payment"}}
+	second := call("references-replay", "", body)
+	if second.Code != 200 {
+		t.Fatalf("unordered replay: %d %s", second.Code, second.Body.String())
+	}
+	var replayed struct {
+		References []resource.RunReference `json:"references"`
+	}
+	if json.Unmarshal(second.Body.Bytes(), &replayed) != nil || len(replayed.References) != 2 || replayed.References[0].Kind != "app" {
+		t.Fatalf("replayed references: %s", second.Body.String())
+	}
+	body["references"] = []map[string]string{{"kind": "app", "id": "payment"}}
+	if w := call("references-replay", "", body); w.Code != 409 {
+		t.Fatalf("changed references replay: %d", w.Code)
+	}
+	body = base()
+	body["references"] = []map[string]string{{"kind": "app", "id": "payment"}, {"kind": "app", "id": "payment"}}
+	if w := call("duplicate-references", "", body); w.Code != 400 {
+		t.Fatalf("duplicate references: %d", w.Code)
 	}
 }

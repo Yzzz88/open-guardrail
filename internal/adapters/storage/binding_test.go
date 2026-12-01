@@ -24,7 +24,7 @@ func TestBindingSelectionAndRunIsolation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			policy, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "bound", "new-policy")
+			policy, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "new-policy")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -131,16 +131,16 @@ func TestBindingSelectionAndRunIsolation(t *testing.T) {
  VALUES((SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),'recovery','application','invalid-fk',(SELECT id FROM policy WHERE policy_id=$3),(SELECT id FROM policy_revision WHERE policy_revision_id=$4))`, scope.WorkspaceID, scope.ProjectID, policy.ID, initial.Revision.ID); err == nil {
 				t.Fatal("database accepted another Policy's Revision in a binding")
 			}
-			if _, err := specs.SetPolicyArchived(ctx, scope, policy.ID, true); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := create("archived", ref); !errors.Is(err, runapp.ErrSpecNotPublished) {
-				t.Fatalf("archived binding fell back: %v", err)
+			if _, err := specs.SetPolicyArchived(ctx, scope, policy.ID, true); !errors.Is(err, spec.ErrConflict) {
+				t.Fatalf("bound policy must not be archived: %v", err)
 			}
 			for range 2 {
 				if err := specs.DeleteBinding(ctx, scope, "recovery", ref); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if _, err := specs.SetPolicyArchived(ctx, scope, policy.ID, true); err != nil {
+				t.Fatalf("unbound policy should be archivable: %v", err)
 			}
 			fallback, err := create("unbound", ref)
 			if err != nil || fallback.PolicyID != initial.Policy.ID || fallback.Selection != nil {
@@ -189,18 +189,18 @@ func TestSpecCreationBindingIsAtomicAndIdempotent(t *testing.T) {
 			if _, err = svc.PutBinding(ctx, scope, "authoring", spec.Binding{Resource: repo, PolicyID: initial.Policy.ID}); err != nil {
 				t.Fatal(err)
 			}
-			bound, created, err := svc.CreatePolicy(ctx, scope, "authoring", "application", "application", "create", app)
+			bound, created, err := svc.CreatePolicy(ctx, scope, "authoring", "application", "create", app)
 			if err != nil || !created {
 				t.Fatalf("create: %v", err)
 			}
-			replay, created, err := svc.CreatePolicy(ctx, scope, "authoring", "application", "application", "create", app)
+			replay, created, err := svc.CreatePolicy(ctx, scope, "authoring", "application", "create", app)
 			if err != nil || created || replay.ID != bound.ID {
 				t.Fatalf("retry: %v", err)
 			}
-			if _, _, err = svc.CreatePolicy(ctx, scope, "authoring", "application", "application", "create", repo); !errors.Is(err, spec.ErrConflict) {
+			if _, _, err = svc.CreatePolicy(ctx, scope, "authoring", "application", "create", repo); !errors.Is(err, spec.ErrConflict) {
 				t.Fatalf("changed retry: %v", err)
 			}
-			if _, _, err = svc.CreatePolicy(ctx, scope, "authoring", "duplicate", "duplicate", "conflict", repo); !errors.Is(err, spec.ErrConflict) {
+			if _, _, err = svc.CreatePolicy(ctx, scope, "authoring", "duplicate", "conflict", repo); !errors.Is(err, spec.ErrConflict) {
 				t.Fatalf("collision: %v", err)
 			}
 			policies, err := svc.ListPolicies(ctx, scope, "authoring")

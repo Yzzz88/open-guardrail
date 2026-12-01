@@ -78,6 +78,21 @@ fi
 grep -q 'must be tracked and nonempty: LICENSE' output
 git add LICENSE
 
+# Explicit reference rules must reach the real package entry point.
+printf 'domain:private-build.example\n' > "$temporary/reference-rules.txt"
+printf 'private-build.example\n' > docs/architecture.md
+if REFERENCE_RULES_FILE="$temporary/reference-rules.txt" PATH="$temporary/bin:$PATH" \
+  SOURCE_DATE_EPOCH=1700000000 VERSION=0.1.0-test PACKAGE_PLATFORMS=linux/amd64 \
+  sh "$root/scripts/package.sh" >output 2>&1; then
+  echo "public package ignored explicit reference rules" >&2
+  exit 1
+fi
+grep -q 'public release asset contains internal deployment references' output
+printf 'architecture\n' > docs/architecture.md
+REFERENCE_RULES_FILE="$temporary/reference-rules.txt" PATH="$temporary/bin:$PATH" \
+  SOURCE_DATE_EPOCH=1700000000 VERSION=0.1.0-test PACKAGE_PLATFORMS=linux/amd64 \
+  sh "$root/scripts/package.sh"
+
 # A pre-existing staging directory must never contaminate a new archive.
 mkdir -p dist/open-guardrail-0.1.0-test-linux-amd64
 printf 'stale\n' > dist/open-guardrail-0.1.0-test-linux-amd64/stale

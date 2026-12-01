@@ -19,9 +19,6 @@ import (
 	"github.com/alibaba/open-guardrail/internal/config"
 )
 
-// WrapHTTP allows an enterprise binary to mount transport adapters around the core API.
-var WrapHTTP func(http.Handler, httpapi.Options) http.Handler
-
 func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
 	startup, cancel := context.WithTimeout(ctx, config.StartupTimeout)
 	defer cancel()
@@ -31,6 +28,9 @@ func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer store.Close()
+	if c.TrustedOperatorNamespace != "" {
+		options.Workspaces = store
+	}
 	listener, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("cannot listen on configured address; check host and port availability")
@@ -46,9 +46,6 @@ func Serve(ctx context.Context, c config.Config, logger *slog.Logger) error {
 	}
 	options.ModelSpecs, options.ModelRuns = spec.New(store.Specs()), runapp.New(store.Runs()).WithScenePlugins(scenePlugins(store.Specs()))
 	handler := httpapi.New(store, options)
-	if WrapHTTP != nil {
-		handler = WrapHTTP(handler, options)
-	}
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,

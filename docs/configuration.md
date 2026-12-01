@@ -40,11 +40,16 @@ The service automatically prepares the default workspace/project at startup.
 Set `trusted_operator_namespace: example` to trust the operator
 supplied by callers, without credential verification, an identity SPI or a local
 administrator. Send an operator identifier as the JSON `operator` field or `X-Operator`
-header; its actor ID is `example:<operator>`. This actor becomes the initial Spec
-maintainer, and subsequent writes check each Spec's maintainers. Missing, invalid,
+header; its actor ID is the operator identifier itself. This actor becomes the initial
+direct Spec administrator. Subsequent restricted writes check direct or inherited
+administrator grants. Missing, invalid,
 duplicate or conflicting operators return 400. The management console and local
 identity endpoints stay disabled. Normal CSRF/idempotency headers and Spec
-maintainer checks still apply.
+resource administrator checks still apply.
+
+The `trusted_operator_namespace` name is retained for existing configuration;
+its nonempty value enables this mode but is not added to actor IDs. Callers
+should supply a stable operator identifier directly as `operator`.
 
 ### Schema migration mode
 

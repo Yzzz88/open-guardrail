@@ -9,8 +9,8 @@ Custom distributions consume the same core and supply adapters for their platfor
 through public integration boundaries.
 
 Directories marked **planned** below contain design READMEs only. They are not
-importable Go packages or implemented extension APIs. The current server still
-wires local identity directly; a custom distribution cannot replace it yet.
+importable Go packages or implemented extension APIs. The current server uses
+direct management access; a custom distribution cannot replace that mode yet.
 
 HTTP and CLI integration work today and are described in the
 [integration guide](../integrations/README.md). Compiled-in storage registration
@@ -49,7 +49,7 @@ internal/
     storage/                 Shared SQL, repositories and migration lifecycle
       sqlite/                SQLite connection and dialect-specific behavior
       postgres/              PostgreSQL connection and dialect-specific behavior
-    security/                Local password and host-file implementations
+    security/                Run credential handling and redaction
     identity/                Built-in external identity providers [planned]
     delivery/                Built-in delivery context providers [planned]
     observability/           Logging, metrics and tracing integrations [planned]
@@ -87,10 +87,10 @@ docs/                        User guides and runtime details
 - Once the planned composition APIs exist, custom distributions will import
   `server` and the relevant `extension` packages.
   Public signatures must use public contract types; they cannot expose `internal`
-  types, database handles or corporate SDK types.
+  types, database handles or provider SDK types.
 
 Keep ports beside the use case that consumes them. Repository and transaction
-interfaces remain internal; they do not become enterprise extension APIs merely
+interfaces remain internal; they do not become public extension APIs merely
 because they are interfaces. Split a package when its responsibilities diverge,
 without adding parallel `core`, `service`, `manager` or generic `utils` layers.
 
@@ -104,8 +104,8 @@ evaluation and Decision validity are implemented; Claims remain planned.
 Read [core concepts](concepts.md) for the public terminology and
 [runtime architecture](architecture.md) for the current implementation.
 
-An enterprise adapter verifies identities, obtains external permission facts,
-maps a delivery platform's change/checkpoint context, or connects a standard
+An optional adapter may verify identities, obtain external permission facts,
+map a delivery platform's change/checkpoint context, or connect a standard
 telemetry backend. It does not implement another Run state machine or rewrite
 the acceptance rules. Provider failures must have explicit error semantics and
 must not silently grant access or pass a check.
@@ -115,14 +115,14 @@ Keep private SDKs, endpoints and deployment conventions outside the public core.
 Reusable capabilities belong upstream so future adopters need less integration
 code.
 
-The public server API must reuse standard storage, HTTP handlers and the UI while
-allowing explicit provider selection and enterprise login routes. Enterprise
-authentication must not require implementing local passwords, the single local
-administrator or local bootstrap. Current handler coupling must be removed when
-that API is implemented; a wrapper around `bootstrap.Serve` alone is insufficient.
+The planned public server API must reuse standard storage, HTTP handlers and the
+UI while allowing explicit provider selection and optional login routes. It is
+not implemented. The current standalone mode has direct management access and
+does not require local passwords or administrator bootstrap. Future provider
+wiring must preserve that behavior unless a provider is explicitly selected.
 
 Deployment settings can be translated into public server configuration by the
-enterprise entrypoint. Prefer standard `slog` and telemetry APIs over a new logging
+external entrypoint. Prefer standard `slog` and telemetry APIs over a new logging
 framework. Required audit writes remain part of core command correctness.
 
 Applications, services, scripts and agents can integrate through the HTTP API and
@@ -138,24 +138,26 @@ the CD system. This project's own build/test workflows stay in `.github/workflow
 Implement the first provider contract together with its public server wiring,
 default implementation and an example built as a separate Go module. That example
 must work through public imports and without copying handlers or core code.
-Select the public module path before publishing supported Go integration APIs.
+Validate the public module path before publishing supported Go integration APIs.
 
 Compatibility checks should run the same core behavior through default and test
-providers, including identity failures, authorization denial and retries. Enterprise
-upgrades pin the new core version and run those checks against their own adapters.
+providers, including identity failures, authorization denial and retries. Custom
+distributions should run those checks against their own adapters.
 HTTP integration should exercise the same commands and must not determine a
 second, reduced guardrail model. See the directory READMEs for the planned boundaries
 and [runtime architecture](architecture.md) for implemented behavior.
 
 ## Resource bindings
 
-Trusted integrations supply a flat `resources` array when creating a Run:
+Trusted integrations supply binding candidates in `policySelection.resources`
+when creating a Run:
 
 ```json
 {
   "sceneKey": "recovery",
   "changeSet": {"changeSetRef": "change-1"},
-  "resources": [{"kind": "application", "id": "app-1"}]
+  "policySelection": {"resources": [{"kind": "application", "id": "app-1"}]},
+  "references": [{"kind": "release", "id": "release-1"}]
 }
 ```
 
@@ -163,8 +165,11 @@ Trusted integrations supply a flat `resources` array when creating a Run:
 OpenGuardrail field. Resources are trusted selection inputs, not independently
 verified business ownership. Missing resources or an entirely unbound set uses the
 Scene default; partially bound resources or conflicting bindings return 409.
-`policyRevisionRef` requires `runs:create-with-revision` and cannot be combined with
-`resources`. The final Policy/Revision is frozen in the Run. Optional `selection`
+`policySelection.revisionId` requires `runs:create-with-revision` and cannot be
+combined with `policySelection.resources`. Top-level `references` contain only
+frozen kind/ID lookup data; they do not affect binding selection or establish
+ownership.
+The final Policy/Revision is frozen in the Run. Optional `selection`
 evidence records matched resources and active/pinned mode only; default and explicit
 selection omit it, and exact retries preserve both the version and existing evidence.
 

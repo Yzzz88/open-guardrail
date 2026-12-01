@@ -14,7 +14,7 @@
 | --- | --- |
 | Scene、Spec、绑定、Run 管理和审计 | 直接访问默认 workspace/project |
 | Run 评估提交 | 使用绑定对应 Run 的提交凭据 |
-| 内部操作者 API | 由内部传输适配器和各 Policy 的维护人权限校验 |
+| 可信操作者 API 模式 | 使用调用方提供的操作者 ID；资源管理员权限从平台、workspace、project、Scene 向 Policy 继承 |
 
 ## CLI 传输
 
@@ -41,18 +41,19 @@ CLI 也接受 `OPEN_GUARDRAIL_URL` 和 `OPEN_GUARDRAIL_TOKEN`。它使用根据�
 | `GET /runtime/v1alpha1/runs` | 列出默认 Project 内的 Run |
 | `POST /runtime/v1alpha1/runs/{runId}/submissions` | 使用绑定 Run 的凭据提交完整中间或最终快照 |
 | `GET /runtime/v1alpha1/runs/{runId}` | 查询默认 Project 内的 Run |
-| `GET /runtime/v1alpha1/runs/{runId}/policy-revision` | 读取 Run 选择的不可变策略修订 |
+| `GET /runtime/v1alpha1/runs/{runId}/policy-revision` | 读取 Run 冻结的 Spec 内容 |
 | `GET /runtime/v1alpha1/runs/{runId}/submissions/{submissionId}` | 读取 Run 内已持久化 Submission 及其完整快照 |
 | `GET /api/v1alpha1/audit-events` | 项目审计查询，支持筛选、游标分页及可选脱敏 |
 | `GET /api/v1alpha1/runs/{runId}/report` | Run 诊断报告 |
 | `GET /api/v1alpha1/runs` | 为调用方的只读管理视图列出 Run |
 | `GET /api/v1alpha1/runs/{runId}` | 在管理视图检查单个 Run |
 | `POST /api/v1alpha1/scenes/{key}:initialize` | 原子创建 Scene、默认 Policy 和修订 1 |
+| `DELETE /api/v1alpha1/scenes/{key}` | 软删除 Scene；关联 Policy 与 Run 从管理视图隐藏，详情返回 404 |
 | `GET /api/v1alpha1/scenes/{key}/bindings` | 使用 limit / after 分页列出精确资源绑定 |
 | `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}` | 幂等创建或替换绑定，可固定到已发布修订 |
 | `DELETE /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}` | 删除绑定，不存在时返回 204 |
 | `POST /api/v1alpha1/scenes/{key}/policies` | 创建另一个 Policy |
-| `PUT /api/v1alpha1/policies/{policyId}/maintainers` | 替换非空维护者列表；内部操作者模式仅允许当前维护者写入 |
+| `PUT /api/v1alpha1/policies/{policyId}/maintainers` | 替换非空的 Policy 直接管理员列表；可信操作者模式要求具有该 Policy 或祖先资源的管理权限 |
 | `GET /api/v1alpha1/policies/{policyId}/draft` | 读取当前草稿修订，无草稿返回 404 |
 | `PUT /api/v1alpha1/policies/{policyId}/draft` | 保存并返回草稿修订 |
 | `POST /api/v1alpha1/policies/{policyId}/draft:publish` | 将已审阅草稿发布为同一个修订 |
@@ -61,6 +62,16 @@ CLI 也接受 `OPEN_GUARDRAIL_URL` 和 `OPEN_GUARDRAIL_TOKEN`。它使用根据�
 | `PUT /api/v1alpha1/policies/{policyId}/active-revision` | 激活修订 |
 | `GET /` | 内置管理界面外壳 |
 
+场景响应包含 `createdBy`、`createdAt`、`updatedBy`、`updatedAt`；API 时间仍为 Unix 秒。删除时在存储中记录 `deletedAt`，保留场景、策略与 Run 历史供审计。已删除场景的 key 继续保留，不能重新初始化。按 Run ID 仍可读取历史策略修订快照；删除后不再接受新提交或轮转凭证。
+
 Run 创建和 Submission 都要求 `Idempotency-Key`，同一个逻辑操作应保持相同键和内容重试。读取 Run 的 `finalSubmissionId`，再通过 Submission 读取接口检查已接受证据。`FINISHED` Run 暴露 Result、Decision 和 `decisionExpiresAt`；调用方还必须核验依赖的证据及评估身份。Execution Claims 和 ActionResults 仍在规划。完整生命周期见 [Run 与 Submission](../runs.md)。
 
 隐私边界和有界历史查询见[审计与报告导出](audit-and-reports.zh-CN.md)。
+
+每个 Policy 创建时会记录创建者为直接管理员。可信操作者模式下，操作者
+可通过该资源的直接授权或祖先资源的继承授权管理资源。Policy 的祖先包括
+Scene、project、workspace、平台。`maintainers` 字段仅列出 Policy 的直接
+管理员，不包含继承获得权限的人员。Scene 绑定修改需要 Scene 或祖先资源
+的管理权限，仅有 Policy 直接授权不足以修改绑定。默认直接访问模式无需
+管理员授权。`trusted_operator_namespace` 只启用模式，不为操作者 ID 添加
+前缀，也不验证调用方身份。

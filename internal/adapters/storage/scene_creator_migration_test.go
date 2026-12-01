@@ -63,11 +63,16 @@ func TestSceneCreatorMigrationAndAuthenticatedCreation(t *testing.T) {
 		t.Fatalf("unknown creator must be JSON null: %s", raw)
 	}
 	ttl := int64(3600)
+	scope.Unrestricted = true
 	if _, err := service.UpdateScene(ctx, scope, "history", &ttl, nil); err != nil {
 		t.Fatal(err)
 	}
+	scope.Unrestricted = false
 	if err := upgraded.db.QueryRowContext(ctx, "SELECT created_by FROM scene WHERE scene_key='history'").Scan(&creator); err != nil || creator.Valid {
 		t.Fatalf("edit claimed historical ownership: %+v %v", creator, err)
+	}
+	if _, _, err := service.InitializeScene(ctx, scope, "history", "History", "Default", sampleSpec, "claim-history"); !errors.Is(err, spec.ErrForbidden) {
+		t.Fatalf("unowned historical Scene was claimed: %v", err)
 	}
 	created, _, err := service.InitializeScene(ctx, scope, "new", "New", "Default", sampleSpec, "new-scene")
 	if err != nil || created.Scene.CreatedBy == nil || *created.Scene.CreatedBy != "alice" {

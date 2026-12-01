@@ -2,15 +2,15 @@
 
 Status: planned. This directory does not yet define a Go interface.
 
-Represent a verified human or machine actor and its authenticated attributes.
-Separate the actor from local password users, session storage and administrator
-bootstrap. Enterprise identity must not require a local `identity.User` record.
+The current standalone service has direct management access and no local
+password, session or administrator bootstrap. A future provider may represent a
+verified human or machine actor and authenticated attributes without requiring
+a local user record. This interface is not implemented.
 
 Define who verifies credentials, how delegated identity is represented and which
 attributes are trusted. HTTP credential extraction and provider-specific login
 callbacks belong to adapters; the core receives a verified actor.
 
-Scope and roles are checked by authorization. Authentication failure, unavailable
-providers and request cancellation need distinct, explicit behavior. Introduce the
-contract with the local/default mapping and a synthetic external provider through
-the public server entrypoint.
+Provider failures and request cancellation need distinct, explicit behavior.
+Introduce the contract with a synthetic external provider through the planned
+public server entrypoint; the default direct-access mode must remain explicit.

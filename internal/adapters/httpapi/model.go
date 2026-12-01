@@ -91,10 +91,6 @@ func (s *server) modelSpecError(w http.ResponseWriter, r *http.Request, err erro
 		return
 	}
 	switch {
-	case errors.Is(err, spec.ErrSpecKeyConflict):
-		writeError(w, r, http.StatusConflict, "SPEC_KEY_CONFLICT", "Spec key already exists in this scene")
-	case errors.Is(err, spec.ErrSpecKeyMismatch):
-		writeError(w, r, http.StatusConflict, "SPEC_KEY_MISMATCH", "YAML metadata.name must match the Spec key")
 	case errors.Is(err, spec.ErrForbidden):
 		writeError(w, r, http.StatusForbidden, "PERMISSION_DENIED", "Spec maintainer required")
 	case errors.Is(err, spec.ErrSceneAlreadyInitialized):
@@ -185,27 +181,15 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			var in contract.CreatePolicyRequest
-			if !s.decodeModel(w, r, &in, 4096) {
+			if !s.decodeModel(w, r, &in, 8192) {
 				return
 			}
 			if !validName(in.Name) {
 				s.modelSpecError(w, r, spec.ErrInvalid)
 				return
 			}
-			specKey := ""
-			if in.SpecKey != nil {
-				specKey = *in.SpecKey
-				if !specdomain.ValidName(specKey) {
-					writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "specKey must start with a lowercase letter, contain only lowercase letters, digits or hyphens, end with a letter or digit, and be at most 128 characters")
-					return
-				}
-			}
-			policy, created, err := s.options.ModelSpecs.CreatePolicy(r.Context(), scope, sceneKey, in.Name, specKey, modelKey(r), creationRefs(in.Resource)...)
+			policy, created, err := s.options.ModelSpecs.CreatePolicyWithSource(r.Context(), scope, sceneKey, in.Name, modelKey(r), spec.PolicySource{Key: in.SourceKey, JSON: in.SourceJson}, creationRefs(in.Resource)...)
 			if err != nil {
-				if in.SpecKey == nil && errors.Is(err, spec.ErrInvalid) {
-					writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "specKey is required when creating a Policy")
-					return
-				}
 				s.modelSpecError(w, r, err)
 				return
 			}
@@ -249,9 +233,28 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, scene)
+	case http.MethodDelete:
+		if err := s.options.ModelSpecs.DeleteScene(r.Context(), scope, path); err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPatch:
 		var in contract.SetSceneTTLRequest
 		if !s.decodeModel(w, r, &in, 4096) {
+			return
+		}
+		if in.Name != nil {
+			if in.RunTtlSeconds != nil || in.Plugins != nil || !validName(*in.Name) {
+				s.modelSpecError(w, r, spec.ErrInvalid)
+				return
+			}
+			scene, err := s.options.ModelSpecs.RenameScene(r.Context(), scope, path, *in.Name)
+			if err != nil {
+				s.modelSpecError(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, scene)
 			return
 		}
 		scene, err := s.options.ModelSpecs.UpdateScene(r.Context(), scope, path, in.RunTtlSeconds, in.Plugins)
@@ -308,11 +311,39 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, p)
 		return
 	}
+	if len(parts) == 1 && r.Method == http.MethodPatch {
+		var in contract.RenamePolicyRequest
+		if !s.decodeModel(w, r, &in, 2048, "name") {
+			return
+		}
+		p, err := s.options.ModelSpecs.RenamePolicy(r.Context(), scope, id, in.Name)
+		if err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, p)
+		return
+	}
 	if len(parts) != 2 {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")
 		return
 	}
 	switch parts[1] {
+	case "source":
+		if r.Method != http.MethodPut {
+			break
+		}
+		var in contract.SetPolicySourceRequest
+		if !s.decodeModel(w, r, &in, 8192) {
+			return
+		}
+		p, err := s.options.ModelSpecs.SetPolicySource(r.Context(), scope, id, spec.PolicySource{Key: in.SourceKey, JSON: in.SourceJson})
+		if err != nil {
+			s.modelSpecError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, p)
+		return
 	case "maintainers":
 		if r.Method != http.MethodPut {
 			break
@@ -320,6 +351,14 @@ func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 		var in contract.SetPolicyMaintainersRequest
 		if !s.decodeModel(w, r, &in, 16384, "maintainers") {
 			return
+		}
+		if s.options.TrustedOperatorNamespace != "" {
+			for _, operator := range in.Maintainers {
+				if !operatorIdentifier.MatchString(operator) {
+					writeError(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "Maintainers must be operator identifiers")
+					return
+				}
+			}
 		}
 		p, err := s.options.ModelSpecs.SetPolicyMaintainers(r.Context(), scope, id, in.Maintainers)
 		if err != nil {
@@ -491,8 +530,8 @@ func (s *server) modelRunRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var in contract.CreatePolicyRunRequest
-		// Each resource needs bounded space for JSON-escaped kind/ID and keys.
-		if !s.decodeModel(w, r, &in, rundomain.MaxChangeSetBytes+4096+resource.MaxResources*2048, "sceneKey", "changeSet") {
+		// Reserve space for both policy resources and external reference snapshots.
+		if !s.decodeModel(w, r, &in, rundomain.MaxChangeSetBytes+4096+resource.MaxResources*(2048+8192), "sceneKey", "changeSet") {
 			return
 		}
 		if !modelSceneKey.MatchString(string(in.SceneKey)) {
@@ -508,24 +547,30 @@ func (s *server) modelRunRoute(w http.ResponseWriter, r *http.Request) {
 			businessID = *in.BusinessId
 		}
 		var revisionID *string
-		if in.PolicyRevisionRef != nil {
-			if !modelID.MatchString(in.PolicyRevisionRef.PolicyRevisionId) {
+		if in.PolicySelection != nil && in.PolicySelection.RevisionId != nil {
+			if !modelID.MatchString(*in.PolicySelection.RevisionId) {
 				s.modelRunError(w, r, runapp.ErrInvalid)
 				return
 			}
-			revisionID = &in.PolicyRevisionRef.PolicyRevisionId
+			revisionID = in.PolicySelection.RevisionId
 		}
 		var resources []resource.Reference
-		if in.Resources != nil {
-			if len(*in.Resources) == 0 {
+		if in.PolicySelection != nil && in.PolicySelection.Resources != nil {
+			if len(*in.PolicySelection.Resources) == 0 || revisionID != nil {
 				s.modelRunError(w, r, runapp.ErrInvalid)
 				return
 			}
-			for _, ref := range *in.Resources {
+			for _, ref := range *in.PolicySelection.Resources {
 				resources = append(resources, resource.Reference{Kind: ref.Kind, ID: ref.Id})
 			}
 		}
-		run, created, token, err := s.options.ModelRuns.Create(r.Context(), scope, runapp.CreateInput{Resources: resources, SceneKey: string(in.SceneKey), BusinessID: businessID, ChangeSet: in.ChangeSet, RevisionID: revisionID, IdempotencyKey: modelKey(r)})
+		var references []resource.RunReference
+		if in.References != nil {
+			for _, ref := range *in.References {
+				references = append(references, resource.RunReference{Kind: ref.Kind, ID: ref.Id})
+			}
+		}
+		run, created, token, err := s.options.ModelRuns.Create(r.Context(), scope, runapp.CreateInput{Resources: resources, References: references, SceneKey: string(in.SceneKey), BusinessID: businessID, ChangeSet: in.ChangeSet, RevisionID: revisionID, IdempotencyKey: modelKey(r)})
 		if err != nil {
 			s.modelRunError(w, r, err)
 			return
@@ -637,7 +682,19 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		}
 		limit = n
 	}
-	scene, businessID, status := query.Get("sceneKey"), query.Get("businessId"), query.Get("status")
+	scene, businessID, status, result := query.Get("sceneKey"), query.Get("businessId"), query.Get("status"), query.Get("result")
+	createdBy := query.Get("createdBy")
+	if createdBy != "" && !spec.ValidActorID(createdBy) {
+		s.modelRunError(w, r, runapp.ErrInvalid)
+		return
+	}
+	referenceKind, referenceID := query.Get("referenceKind"), query.Get("referenceId")
+	_, hasKind := query["referenceKind"]
+	_, hasID := query["referenceId"]
+	if hasKind != hasID || (hasKind && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
+		s.modelRunError(w, r, runapp.ErrInvalid)
+		return
+	}
 	if scene != "" && !modelSceneKey.MatchString(scene) {
 		s.modelRunError(w, r, runapp.ErrInvalid)
 		return
@@ -650,6 +707,10 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 		s.modelRunError(w, r, runapp.ErrInvalid)
 		return
 	}
+	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
+		s.modelRunError(w, r, runapp.ErrInvalid)
+		return
+	}
 	cursor := modelRunCursor{}
 	if raw := query.Get("cursor"); raw != "" {
 		data, err := base64.RawURLEncoding.DecodeString(raw)
@@ -658,7 +719,7 @@ func (s *server) modelRunList(w http.ResponseWriter, r *http.Request, scope runa
 			return
 		}
 	}
-	items, more, err := s.options.ModelRuns.List(r.Context(), scope, scene, businessID, status, limit, cursor.CreatedAt, cursor.ID)
+	items, more, err := s.options.ModelRuns.List(r.Context(), scope, scene, businessID, status, result, createdBy, referenceKind, referenceID, limit, cursor.CreatedAt, cursor.ID)
 	if err != nil {
 		s.modelRunError(w, r, err)
 		return

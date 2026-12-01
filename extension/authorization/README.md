@@ -2,12 +2,12 @@
 
 Status: planned. This directory does not yet define a Go interface.
 
-Expose the enterprise role or permission facts required for a verified actor,
+Expose external role or permission facts required for a verified actor,
 resource, operation and scope. The contract must use public types and define
 denial, provider unavailability and cancellation behavior.
 
 The application combines those facts with authoritative guardrail state, such as
-resource ownership, the selected Spec and Run participation. Enterprise role
+resource ownership, the selected Spec and Run participation. External role
 lookup must not replace these checks, change a verdict or write business state.
 
 Keep local credentials and external directory objects out of the contract.

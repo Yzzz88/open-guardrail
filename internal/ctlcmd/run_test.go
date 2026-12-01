@@ -17,8 +17,10 @@ import (
 
 func TestRunListRejectsInvalidLocalFilters(t *testing.T) {
 	for _, args := range [][]string{
-
 		{"run", "create", "--business-id", "release\n42"},
+		{"run", "create", "--scene", "recovery", "--change-set", "change.json", "--submission-credential-file", "credential.json", "--references", ""},
+		{"run", "list", "--reference-kind", "release"},
+		{"run", "list", "--reference-id", "release-1"},
 	} {
 		if err := run(args, &bytes.Buffer{}); err == nil || commandExitCode(err) != exitUsage {
 			t.Fatalf("args=%v err=%v", args, err)
@@ -37,8 +39,8 @@ func TestRunReadCommandsUseGeneratedContract(t *testing.T) {
 		{name: "submission", command: "submission", path: "/runtime/v1alpha1/runs/run_1/submissions/sub_1",
 			response: `{"id":"sub_1","runId":"run_1"}`, extra: []string{"--submission-id", "sub_1"}},
 		{name: "list", command: "list", path: "/runtime/v1alpha1/runs", response: `{"items":[]}`,
-			extra: []string{"--status", "OPEN", "--scene", "recovery", "--limit", "7", "--cursor", "cursor_1", "--business-id", "发布/42 %?# +"},
-			query: map[string]string{"status": "OPEN", "sceneKey": "recovery", "limit": "7", "cursor": "cursor_1", "businessId": "发布/42 %?# +"}},
+			extra: []string{"--status", "OPEN", "--scene", "recovery", "--limit", "7", "--cursor", "cursor_1", "--business-id", "发布/42 %?# +", "--reference-kind", "release", "--reference-id", "release-1"},
+			query: map[string]string{"status": "OPEN", "sceneKey": "recovery", "limit": "7", "cursor": "cursor_1", "businessId": "发布/42 %?# +", "referenceKind": "release", "referenceId": "release-1"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,6 +148,54 @@ func TestRunCreatePreservesGeneratedOperationIDForUncertainResponses(t *testing.
 					requestedAuthorization, requestedContentType)
 			}
 		})
+	}
+}
+
+func TestRunCreateSendsReferences(t *testing.T) {
+	var request map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1alpha1/meta/capabilities" {
+			_, _ = fmt.Fprint(w, `{"apiVersions":["v1alpha1"],"cli":{"minimumVersion":"0.1.0-alpha.0","maximumVersionExclusive":"0.2.0"},"features":[],"storage":{"supportLevel":"official-local","multiInstance":false}}`)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = fmt.Fprint(w, `{"code":"UPSTREAM","message":"temporary"}`)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	changeSetPath := filepath.Join(dir, "change.json")
+	referencesPath := filepath.Join(dir, "references.json")
+	if err := os.WriteFile(changeSetPath, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(referencesPath, []byte(`[{"kind":"release","id":"release-1"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"run", "create", "--server", server.URL, "--scene", "recovery", "--change-set", changeSetPath,
+		"--references", referencesPath, "--submission-credential-file", filepath.Join(dir, "credential.json")}, &bytes.Buffer{})
+	if err == nil {
+		t.Fatal("expected upstream error")
+	}
+	refs, ok := request["references"].([]any)
+	if !ok || len(refs) != 1 {
+		t.Fatalf("references not sent: %#v", request)
+	}
+	ref, ok := refs[0].(map[string]any)
+	if !ok || ref["id"] != "release-1" {
+		t.Fatalf("invalid reference: %#v", refs[0])
+	}
+	if err := os.WriteFile(referencesPath, []byte(`[{"kind":"release","id":"release-1","displayName":"old field"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = run([]string{"run", "create", "--server", server.URL, "--scene", "recovery", "--change-set", changeSetPath,
+		"--references", referencesPath, "--submission-credential-file", filepath.Join(dir, "credential.json")}, &bytes.Buffer{})
+	if err == nil || commandExitCode(err) != exitUsage {
+		t.Fatalf("removed reference field accepted: %v", err)
 	}
 }
 

@@ -27,7 +27,11 @@ for platform in $platforms; do
 done
 public_flag=
 if test "$package_kind" = public; then
-  "$python_command" "$script_root/scripts/package_archive.py" --check-public-assets
+  if test -n "${REFERENCE_RULES_FILE:-}"; then
+    "$python_command" "$script_root/scripts/package_archive.py" --check-public-assets --rules-file "$REFERENCE_RULES_FILE"
+  else
+    "$python_command" "$script_root/scripts/package_archive.py" --check-public-assets
+  fi
   public_flag=--public
 fi
 commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
@@ -48,8 +52,13 @@ for platform in $platforms; do
   CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" "$go_command" build -trimpath -buildvcs=false \
     -ldflags "-X github.com/alibaba/open-guardrail/internal/buildinfo.Version=$version -X github.com/alibaba/open-guardrail/internal/buildinfo.Commit=$commit" \
     -o "$target/guardrailctl" ./cmd/guardrailctl
-  "$python_command" "$script_root/scripts/package_archive.py" --binaries "$target" \
-    --output "dist/$name.tar.gz" --epoch "$epoch" $public_flag
+  if test "$package_kind" = public && test -n "${REFERENCE_RULES_FILE:-}"; then
+    "$python_command" "$script_root/scripts/package_archive.py" --binaries "$target" \
+      --output "dist/$name.tar.gz" --epoch "$epoch" $public_flag --rules-file "$REFERENCE_RULES_FILE"
+  else
+    "$python_command" "$script_root/scripts/package_archive.py" --binaries "$target" \
+      --output "dist/$name.tar.gz" --epoch "$epoch" $public_flag
+  fi
   (
     cd dist
     if command -v sha256sum >/dev/null 2>&1; then

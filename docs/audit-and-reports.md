@@ -58,7 +58,7 @@ guardrailctl run report --server http://127.0.0.1:8080 \
 
 `openguardrail.run-report.v1` contains:
 
-- Run identifiers, frozen Revision metadata/digest, context digest, status,
+- Run identifiers, Revision identity and digest, context digest, status,
   result, decision, deadlines and decision validity.
 - Structured reasons such as `RUN_OPEN`, `RUN_EXPIRED`, `DECISION_EXPIRED`,
   `CHECK_BLOCKED` and `CHECK_UNKNOWN`. Expired decisions do not rewrite the

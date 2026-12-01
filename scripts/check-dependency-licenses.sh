@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 export GOWORK=off
+script_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 
 inventory=third_party/go-modules.tsv
 test -f "$inventory" || {
@@ -62,9 +63,10 @@ if ! diff -u "$temporary/expected" "$temporary/actual"; then
   exit 1
 fi
 
-if grep -Eiq '(^|[./-])(alibaba-inc\.com|antfin\.com|alipay\.com|taobao\.net)([./-]|$)' "$temporary/actual"; then
-  echo "private module path found in release dependency graph" >&2
-  exit 1
+if test -n "${REFERENCE_RULES_FILE:-}"; then
+  "${PYTHON:-python3}" "$script_root/scripts/package_archive.py" --check-reference-file "$temporary/actual" --rules-file "$REFERENCE_RULES_FILE"
+else
+  "${PYTHON:-python3}" "$script_root/scripts/package_archive.py" --check-reference-file "$temporary/actual"
 fi
 
 if awk -F '|' 'NR > 1 && $5 == "forbidden" { print; bad=1 } END { exit bad ? 0 : 1 }' "$inventory"; then

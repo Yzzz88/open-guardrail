@@ -4,26 +4,20 @@
 
 Scene 具有稳定键、可配置的 Run TTL 和可选默认 Policy，一个 Scene 可以包含多个 Policy。每个 Policy 最多有一个可变草稿修订、多个不可变已发布修订和一个激活修订。服务之间使用 `policyRevisionId` 标识修订，修订号仅用于展示。统一术语见[核心概念](../concepts.md)。
 
-## Spec 标识
+## Policy 标识与 YAML 名称
 
-`metadata.name` 是 Spec 创建后不可修改的业务标识，在同一 Project 的同一 Scene 内唯一。
-创建另一个 Policy 时，调用 `POST /api/v1alpha1/scenes/{key}/policies`，提交
-`{"name":"展示名称","specKey":"recovery-check"}` 和 `Idempotency-Key`。
-`name` 是允许重名的展示名称；`specKey` 以小写字母开头，仅含小写字母、数字和连字符，
-以字母或数字结尾，最长 128 个字符。初始化 Scene 时直接从 YAML 提取标识。
-Policy 响应通过 `specKey` 返回它。
-升级前创建记录的精确重试仍可省略 `specKey`；若补传，必须与已有标识一致。
-重放不会登记或修改标识，新建 Policy 始终需要提供它。
+Policy 由系统生成的 `policyId` 标识。创建 Policy 时向
+`POST /api/v1alpha1/scenes/{key}/policies` 提交展示 `name` 和 `Idempotency-Key`。
+每个 Revision 的 YAML 使用 `kind: GuardrailSpec`，其中 `metadata.name` 是文档名称，
+不承担 Policy 唯一标识；不同 Policy 可以同名，后续 Revision 也可以改名。
+已发布 Revision 保持不可变，绑定与 Run 继续引用 Policy 和 Revision ID。
 
-同一 Policy 的所有 Revision 必须保持相同的 YAML `metadata.name`。
-草稿允许为空或不完整；保存可读取的其他标识、发布不同标识，或激活标识不同的历史修订，
-返回 `409 SPEC_KEY_MISMATCH`。创建重复标识返回 `409 SPEC_KEY_CONFLICT`。
-归档不会释放标识；Run 和绑定继续使用 `policyId` 引用 Policy。
-
-历史 Policy 保持可读，登记前响应不含 `specKey`。首次保存草稿、发布或激活时，
-服务从激活修订提取原标识；没有激活修订时，依次使用最新已发布修订、草稿。
-尚未登记的历史标识也会被保留。历史重名会在登记时返回冲突，需要明确清理数据，
-服务不会在启动时自动改名或改写历史内容。
+创建 Policy 时，调用方可以传入 `sourceKey`（最多 64 个字符）和 `sourceJson`
+（最多 1024 个字符）。这两个可空字段由外部赋值，OpenGuardrail 只原样保存和返回，
+不生成标识、不解析内容，也不做唯一性校验。已有 Policy 可调用
+`PUT /api/v1alpha1/policies/{policyId}/source` 整体替换两个字段；省略或传 `null`
+会清空对应字段。历史 Policy 默认保持空值。数据库迁移 16 添加这两个字段，
+并删除 `spec_key` 及其索引。
 
 ## 初始化 Scene
 
@@ -70,7 +64,7 @@ Policy 响应包含元数据和激活修订指针。通过 `GET /api/v1alpha1/po
 - `POST /api/v1alpha1/policies/{policyId}/revisions`：携带 `Idempotency-Key`，直接发布完整 YAML。
 - `PUT /api/v1alpha1/policies/{policyId}/active-revision`：使用 `expectedActiveRevisionId` 进行比较并交换，激活修订。
 - `PUT /api/v1alpha1/scenes/{key}/default-policy`：使用 `expectedDefaultPolicyId` 选择激活 Policy。
-- `PATCH /api/v1alpha1/scenes/{key}`：修改 `runTtlSeconds`，仅影响未来 Run。
+- `PATCH /api/v1alpha1/scenes/{key}`：单独传入 `name` 可修改场景名称，场景 key 不变；`name` 不能与 `runTtlSeconds` 或 `plugins` 同时传入。修改 `runTtlSeconds` 仅影响未来 Run。
 
 Policy 可以归档和恢复，但归档默认 Policy 前必须先更换默认策略。已发布修订和已有 Run 保持不变。归档策略不能编辑、发布、激活或用于创建 Run；其中已有草稿仍可读取。归档不删除或发布草稿；恢复 Policy 后，可以继续编辑和发布同一份草稿。
 

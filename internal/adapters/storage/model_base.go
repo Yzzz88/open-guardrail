@@ -25,6 +25,7 @@ func (s *Store) Runs() *Runs   { return &Runs{db: s.db, driver: s.driver} }
 
 type rowQueryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 func specError(err error) error {
@@ -45,8 +46,8 @@ func runError(err error) error {
 	}
 	return fmt.Errorf("run storage: %w: %w", runapp.ErrUnavailable, err)
 }
-func specAudit(ctx context.Context, tx *sql.Tx, scope spec.Scope, event, resourceType, resourceID string) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id) VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,$6,$7)", event, scope.ActorID, scope.WorkspaceID, scope.ProjectID, time.Now().Unix(), resourceType, resourceID)
+func specAudit(ctx context.Context, tx *sql.Tx, driver driverDefinition, scope spec.Scope, event, resourceType, resourceID string) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id) VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,$6,$7)", event, scope.ActorID, scope.WorkspaceID, scope.ProjectID, driver.storedTime(time.Now().Unix()), resourceType, resourceID)
 	return specError(err)
 }
 
