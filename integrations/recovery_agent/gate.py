@@ -42,7 +42,7 @@ def private_json(path, value):
 
 def command(*args, input_text=None, env=None):
     try:
-        result = subprocess.run(args, cwd=ROOT, input=input_text, text=True,
+        result = subprocess.run(args, cwd=ROOT, input=input_text, text=True, encoding="utf-8",
                                 capture_output=True, check=False, env=env,
                                 timeout=COMMAND_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as error:
