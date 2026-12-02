@@ -8,11 +8,12 @@ import (
 )
 
 var ErrSceneAlreadyInitialized = errors.New("scene already initialized")
-var ErrSpecKeyConflict = errors.New("Spec key already exists in this scene")
-var ErrSpecKeyMismatch = errors.New("YAML metadata.name must match the Spec key")
 
 type SceneModel struct {
 	CreatedBy       *string           `json:"createdBy"`
+	CreatedAt       *int64            `json:"createdAt"`
+	UpdatedBy       *string           `json:"updatedBy"`
+	UpdatedAt       *int64            `json:"updatedAt"`
 	Plugins         *resource.Plugins `json:"plugins,omitempty"`
 	Key             string            `json:"key"`
 	Name            string            `json:"name"`
@@ -23,11 +24,24 @@ type Policy struct {
 	ID               string   `json:"id"`
 	SceneKey         string   `json:"sceneKey"`
 	Name             string   `json:"name"`
-	SpecKey          string   `json:"specKey,omitempty"`
+	SourceKey        *string  `json:"sourceKey,omitempty"`
+	SourceJSON       *string  `json:"sourceJson,omitempty"`
 	LifecycleState   string   `json:"lifecycleState"`
 	ActiveRevisionID *string  `json:"activeRevisionId,omitempty"`
 	Maintainers      []string `json:"maintainers"`
 }
+
+// PolicySource is caller-supplied opaque data. It has no selection semantics.
+type PolicySource struct {
+	Key  *string
+	JSON *string
+}
+
+func (s PolicySource) Valid() bool {
+	return (s.Key == nil || len([]rune(*s.Key)) <= 64) &&
+		(s.JSON == nil || len([]rune(*s.JSON)) <= 1024)
+}
+
 type PolicyRevision struct {
 	ID             string          `json:"id"`
 	PolicyID       string          `json:"policyId"`

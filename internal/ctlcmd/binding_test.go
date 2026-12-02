@@ -36,7 +36,7 @@ func TestBindingCLIRealService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "bound", "policy")
+	policy, _, err := specs.CreatePolicy(ctx, scope, "recovery", "bound", "policy")
 	if err != nil {
 		t.Fatal(err)
 	}

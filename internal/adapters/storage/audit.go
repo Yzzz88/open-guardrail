@@ -15,9 +15,12 @@ import (
 type AuditEvents struct {
 	db      *sql.DB
 	dialect goose.Dialect
+	driver  driverDefinition
 }
 
-func (s *Store) Audits() *AuditEvents { return &AuditEvents{db: s.db, dialect: s.driver.dialect} }
+func (s *Store) Audits() *AuditEvents {
+	return &AuditEvents{db: s.db, dialect: s.driver.dialect, driver: s.driver}
+}
 
 func (s *AuditEvents) ListAuditEvents(ctx context.Context, scope audit.Scope, filters audit.Filters, limit int, before int64) ([]audit.Event, bool, error) {
 	// Keep the bound in bytes on every backend before transferring detail text.
@@ -49,10 +52,10 @@ func (s *AuditEvents) ListAuditEvents(ctx context.Context, scope audit.Scope, fi
 		add("resource_id", "=", filters.ResourceID)
 	}
 	if filters.From != nil {
-		add("occurred_at", ">=", *filters.From)
+		add("occurred_at", ">=", s.driver.storedTime(*filters.From))
 	}
 	if filters.To != nil {
-		add("occurred_at", "<", *filters.To)
+		add("occurred_at", "<", s.driver.storedTime(*filters.To))
 	}
 	if before > 0 {
 		add("id", "<", before)
@@ -73,7 +76,7 @@ func (s *AuditEvents) ListAuditEvents(ctx context.Context, scope audit.Scope, fi
 		var id int64
 		var unavailable int
 		var kind, resourceID, details sql.NullString
-		if err := rows.Scan(&id, &item.EventType, &item.ActorID, &item.OccurredAt, &kind, &resourceID, &details, &unavailable); err != nil {
+		if err := rows.Scan(&id, &item.EventType, &item.ActorID, scanUnixSeconds(&item.OccurredAt), &kind, &resourceID, &details, &unavailable); err != nil {
 			return nil, false, fmt.Errorf("read audit event: %w: %w", audit.ErrUnavailable, err)
 		}
 		if len(items) == limit {

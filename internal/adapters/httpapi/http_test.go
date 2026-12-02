@@ -192,20 +192,19 @@ func TestCapabilitiesRejectUnknownStorageSupportLevel(t *testing.T) {
 	}
 }
 
-func TestIdentityRoutesRemainHiddenWhenIdentityIsNotConfigured(t *testing.T) {
+func TestUnknownPagePathDoesNotExposeMethods(t *testing.T) {
 	handler := New(checker{})
-	for _, request := range []*http.Request{
-		httptest.NewRequest(http.MethodGet, "/api/v1alpha1/bootstrap", nil),
-		httptest.NewRequest(http.MethodPost, "/api/v1alpha1/bootstrap", strings.NewReader(`{}`)),
-		httptest.NewRequest(http.MethodPost, "/api/v1alpha1/auth/future", strings.NewReader(`{}`)),
-		httptest.NewRequest(http.MethodGet, "/runtime/v1alpha1/identity", nil),
-		httptest.NewRequest(http.MethodGet, "/api/v1alpha1/projects", nil),
-	} {
+	for _, path := range []string{"/runtime/v1alpha1/identity", "/missing"} {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
 		if response.Code != http.StatusNotFound {
-			t.Fatalf("%s %s: got %d want %d: %s", request.Method, request.URL.Path, response.Code, http.StatusNotFound, response.Body.String())
+			t.Fatalf("POST %s: got %d want 404", path, response.Code)
 		}
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/", nil))
+	if response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /: got %d want 405", response.Code)
 	}
 }
 

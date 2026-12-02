@@ -69,24 +69,20 @@ func TestModelHTTPFlow(t *testing.T) {
 	}
 	init := call("POST", "/api/v1alpha1/scenes/recovery:initialize", "", "init-1", map[string]any{"name": "Recovery", "defaultPolicyName": "default", "yaml": sampleHTTPSpec})
 	expect(init, 201)
-	for _, invalid := range []any{nil, "", "Uppercase", "white space", strings.Repeat("a", 129)} {
-		body := map[string]any{"name": "Invalid key"}
-		if invalid != nil {
-			body["specKey"] = invalid
-		}
-		out := call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "invalid-key", body)
-		expect(out, 400)
-		var problem struct{ Code, Message string }
-		if err := json.Unmarshal(out.Body.Bytes(), &problem); err != nil || problem.Code != "INVALID_ARGUMENT" || !strings.Contains(problem.Message, "specKey") {
-			t.Fatalf("missing field-specific guidance: %s", out.Body.String())
-		}
+	var initialized spec.InitializedScene
+	if err := json.Unmarshal(init.Body.Bytes(), &initialized); err != nil {
+		t.Fatal(err)
 	}
-	duplicate := call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "duplicate-key", map[string]any{"name": "Other label", "specKey": "recovery"})
-	expect(duplicate, 409)
-	var duplicateProblem struct{ Code string }
-	if err := json.Unmarshal(duplicate.Body.Bytes(), &duplicateProblem); err != nil || duplicateProblem.Code != "SPEC_KEY_CONFLICT" {
-		t.Fatalf("duplicate identity response: %s", duplicate.Body.String())
+	policyPath := "/api/v1alpha1/policies/" + initialized.Policy.ID
+	renamed := call("PATCH", policyPath, "", "", map[string]any{"name": "Renamed default"})
+	expect(renamed, 200)
+	if !strings.Contains(renamed.Body.String(), `"name":"Renamed default"`) {
+		t.Fatal(renamed.Body.String())
 	}
+	expect(call("PATCH", policyPath, "", "", map[string]any{"name": "  "}), 400)
+	expect(call("GET", policyPath, "", "", nil), 200)
+	duplicate := call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "duplicate-key", map[string]any{"name": "Other label"})
+	expect(duplicate, 201)
 	scenePath := "/api/v1alpha1/scenes/plugin-scene"
 	configured := map[string]any{"changeSet": map[string]string{"url": "https://plugin.example.com/custom/enrich"}}
 	sceneInput := map[string]any{"name": "Plugin scene", "defaultPolicyName": "default", "yaml": sampleHTTPSpec, "plugins": configured}
@@ -109,7 +105,7 @@ func TestModelHTTPFlow(t *testing.T) {
 		t.Fatalf("plugins still configured: %s", read.Body.String())
 	}
 	automationYAML := strings.Replace(sampleHTTPSpec, "name: recovery", "name: automation", 1)
-	policyCreated := call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "p-1", map[string]any{"name": "automation-publisher", "specKey": "automation"})
+	policyCreated := call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "p-1", map[string]any{"name": "automation-publisher"})
 	expect(policyCreated, 201)
 	var policy struct {
 		ID string `json:"id"`
@@ -117,13 +113,10 @@ func TestModelHTTPFlow(t *testing.T) {
 	if err := json.Unmarshal(policyCreated.Body.Bytes(), &policy); err != nil || policy.ID == "" {
 		t.Fatalf("invalid policy: %s: %v", policyCreated.Body.String(), err)
 	}
-	expect(call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "p-1", map[string]any{"name": "automation-publisher", "specKey": "automation"}), 200)
+	expect(call("POST", "/api/v1alpha1/scenes/recovery/policies", "", "p-1", map[string]any{"name": "automation-publisher"}), 200)
 	path := "/api/v1alpha1/policies/" + policy.ID
 	mismatch := call("PUT", path+"/draft", "", "", map[string]any{"yaml": sampleHTTPSpec})
-	expect(mismatch, 409)
-	if err := json.Unmarshal(mismatch.Body.Bytes(), &duplicateProblem); err != nil || duplicateProblem.Code != "SPEC_KEY_MISMATCH" {
-		t.Fatalf("identity mismatch response: %s", mismatch.Body.String())
-	}
+	expect(mismatch, 200)
 	draftYAML := strings.Replace(automationYAML, "Check recovery readiness", "Check a manual draft", 1)
 	expect(call("PUT", path+"/draft", "", "", map[string]any{"yaml": draftYAML}), 200)
 	revisionCreated := call("POST", path+"/revisions", "", "r-1", map[string]any{"yaml": automationYAML})
@@ -150,7 +143,7 @@ func TestModelHTTPFlow(t *testing.T) {
 		t.Fatalf("invalid Revision response: %s: %v", revisionCreated.Body.String(), err)
 	}
 	expect(call("POST", path+"/revisions", "", "r-1", map[string]any{"yaml": automationYAML}), 200)
-	explicitBody := map[string]any{"sceneKey": "recovery", "changeSet": map[string]any{"target": "app"}, "policyRevisionRef": map[string]any{"policyRevisionId": publishedRevision.ID}}
+	explicitBody := map[string]any{"sceneKey": "recovery", "changeSet": map[string]any{"target": "app"}, "policySelection": map[string]any{"revisionId": publishedRevision.ID}}
 	expect(call("POST", "/runtime/v1alpha1/runs", "", "explicit-allowed", explicitBody), 201)
 	policyRead := call("GET", path, "", "", nil)
 	expect(policyRead, 200)
@@ -210,7 +203,7 @@ func TestModelHTTPFlow(t *testing.T) {
 		response := call("POST", "/runtime/v1alpha1/runs", "", "business-invalid-"+name, map[string]any{"sceneKey": "recovery", "businessId": invalid, "changeSet": map[string]any{"target": "business"}})
 		expect(response, 400)
 	}
-	businessBody := map[string]any{"sceneKey": "recovery", "businessId": "release-1001", "changeSet": map[string]any{"target": "business"}}
+	businessBody := map[string]any{"sceneKey": "recovery", "businessId": "release-1001", "changeSet": map[string]any{"target": "business"}, "references": []map[string]string{{"kind": "app", "id": "payment"}}}
 	businessCreated := call("POST", "/runtime/v1alpha1/runs", "", "business-create", businessBody)
 	expect(businessCreated, 201)
 	var businessCreation struct {
@@ -240,6 +233,34 @@ func TestModelHTTPFlow(t *testing.T) {
 	}
 	if err := json.Unmarshal(businessList.Body.Bytes(), &businessPage); err != nil || len(businessPage.Items) != 1 || businessPage.Items[0].ID != businessCreation.Run.ID {
 		t.Fatalf("invalid business list: %s: %v", businessList.Body.String(), err)
+	}
+	if len(businessPage.Items[0].References) != 1 || businessPage.Items[0].References[0].ID != "payment" {
+		t.Fatalf("missing list references: %s", businessList.Body.String())
+	}
+	for _, path := range []string{
+		"/runtime/v1alpha1/runs?result=INVALID",
+		"/api/v1alpha1/runs?result=INVALID",
+	} {
+		expect(call("GET", path, "", "", nil), 400)
+	}
+	emptyResult := call("GET", "/runtime/v1alpha1/runs?businessId=release-1001&result=PASS", "", "", nil)
+	expect(emptyResult, 200)
+	var resultPage struct {
+		Items []runapp.PolicyRunSummary `json:"items"`
+	}
+	if err := json.Unmarshal(emptyResult.Body.Bytes(), &resultPage); err != nil || len(resultPage.Items) != 0 {
+		t.Fatalf("OPEN Run matched final result filter: %s: %v", emptyResult.Body.String(), err)
+	}
+	for _, path := range []string{"/runtime/v1alpha1/runs?referenceKind=app", "/runtime/v1alpha1/runs?referenceId=payment"} {
+		expect(call("GET", path, "", "", nil), 400)
+	}
+	referenceList := call("GET", "/runtime/v1alpha1/runs?referenceKind=app&referenceId=payment&sceneKey=recovery", "", "", nil)
+	expect(referenceList, 200)
+	var referencePage struct {
+		Items []runapp.PolicyRunSummary `json:"items"`
+	}
+	if err := json.Unmarshal(referenceList.Body.Bytes(), &referencePage); err != nil || len(referencePage.Items) != 1 || referencePage.Items[0].ID != businessCreation.Run.ID {
+		t.Fatalf("invalid reference list: %s: %v", referenceList.Body.String(), err)
 	}
 	snapshot := map[string]any{}
 	if err := json.Unmarshal([]byte(`{"baseSubmissionNo":0,"finishRun":false,"verdict":"PASS","summary":"healthy","checks":[{"checkId":"readiness","verdict":"PASS","summary":"healthy","evidence":[{"requirementId":"health","observedAt":"2026-10-26T00:00:00Z","querySummary":"queried health","resultSummary":"healthy"}]}]}`), &snapshot); err != nil {
@@ -397,6 +418,18 @@ func TestModelHTTPFlow(t *testing.T) {
 		t.Fatal("old credential request did not finish after rotation")
 	}
 	expect(call("POST", "/runtime/v1alpha1/runs/"+raceCreation.Run.ID+"/submissions", replacement.Token, "rotation-race", raceSnapshot), 201)
+
+	deletePath := "/api/v1alpha1/scenes/recovery"
+	withoutCSRF := httptest.NewRequest(http.MethodDelete, "https://guardrail.example"+deletePath, nil)
+	blocked := httptest.NewRecorder()
+	handler.ServeHTTP(blocked, withoutCSRF)
+	expect(blocked, http.StatusForbidden)
+	expect(call("DELETE", deletePath, "", "", nil), http.StatusNoContent)
+	expect(call("GET", deletePath, "", "", nil), http.StatusNotFound)
+	expect(call("GET", path, "", "", nil), http.StatusNotFound)
+	expect(call("GET", "/api/v1alpha1/runs/"+raceCreation.Run.ID, "", "", nil), http.StatusNotFound)
+	expect(call("GET", "/runtime/v1alpha1/runs/"+raceCreation.Run.ID+"/policy-revision", "", "", nil), http.StatusOK)
+	expect(call("DELETE", deletePath, "", "", nil), http.StatusNotFound)
 }
 
 const sampleHTTPSpec = `apiVersion: guardrail.open/v1alpha1

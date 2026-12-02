@@ -76,7 +76,7 @@ func New(check Readiness, options ...Options) http.Handler {
 			mux.ServeHTTP(w, r)
 		})
 	}
-	return securityHeaders(withRequestDeadline(requestBudget, withTraceID(withAccessLog(s.options.Logger, hideUnconfiguredRoutes(handler, s.options)))))
+	return securityHeaders(withRequestDeadline(requestBudget, withTraceID(withAccessLog(s.options.Logger, s.withWorkspacePath(hideUnconfiguredRoutes(handler, s.options))))))
 }
 
 func hideUnconfiguredRoutes(next http.Handler, options Options) http.Handler {
@@ -88,18 +88,12 @@ func hideUnconfiguredRoutes(next http.Handler, options Options) http.Handler {
 		// must run before generated parameter validation so disabled features stay
 		// hidden as 404 even when a future endpoint adds required headers.
 		auditRoute := r.URL.Path == "/api/v1alpha1/audit-events"
-		identityRoute := r.URL.Path == "/api/v1alpha1/bootstrap" ||
-			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/bootstrap/") ||
-			r.URL.Path == "/api/v1alpha1/auth" ||
-			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/auth/") ||
-			r.URL.Path == "/runtime/v1alpha1/identity" ||
-			strings.HasPrefix(r.URL.Path, "/runtime/v1alpha1/identity/")
 		specRoute := strings.HasPrefix(r.URL.Path, "/api/v1alpha1/scenes") ||
 			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/policies/") ||
 			strings.HasPrefix(r.URL.Path, "/api/v1alpha1/policy-revisions/")
 		runRoute := r.URL.Path == "/runtime/v1alpha1/runs" || strings.HasPrefix(r.URL.Path, "/runtime/v1alpha1/runs/") ||
 			r.URL.Path == "/api/v1alpha1/runs" || strings.HasPrefix(r.URL.Path, "/api/v1alpha1/runs/")
-		if (auditRoute && options.Audits == nil) || identityRoute || (specRoute && options.ModelSpecs == nil) || (runRoute && options.ModelRuns == nil) {
+		if (auditRoute && options.Audits == nil) || (specRoute && options.ModelSpecs == nil) || (runRoute && options.ModelRuns == nil) {
 			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")
 			return
 		}
@@ -163,13 +157,13 @@ func (s *server) handlePage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Management console is disabled in API-only mode; use the HTTP API")
 		return
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
 	switch r.URL.Path {
 	case "/", "/index.html", "/app.js", "/i18n.js", "/specs.js", "/runs.js", "/audit.js", "/export.js", "/console.js", "/editor.js", "/style.css", "/select-arrow.svg", "/favicon.svg":
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
 		s.static.ServeHTTP(w, r)
 	default:
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "Resource not found")

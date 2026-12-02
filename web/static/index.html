@@ -21,7 +21,7 @@
 <a class="brand" href="/" aria-label="OpenGuardrail"><span class="brand-mark" aria-hidden="true">G</span>OpenGuardrail</a>
 <p class="nav-caption" data-i18n="workspaceNav">WORKSPACE</p>
 <nav aria-label="Main">
-<button id="nav-scenes" class="nav-item" type="button" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span data-i18n="scenesTitle">Scenes and Specs</span></button>
+<button id="nav-scenes" class="nav-item" type="button" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span data-i18n="scenesTitle">Scenes and Policies</span></button>
 <button id="nav-runs" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="7" cy="5" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="7" cy="19" r="1"/></svg><span data-i18n="runsTitle">Runs</span></button>
 <button id="nav-audit" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h8M8 17h5"/></svg><span data-i18n="auditTitle">Audit events</span></button>
 <button id="nav-settings" class="nav-item" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span data-i18n="serviceSettings">Service settings</span></button>
@@ -34,7 +34,7 @@
 <p id="message" role="status" aria-live="polite" data-i18n="connecting">Connecting…</p>
 <section id="home" hidden>
 <div id="scenes">
-<div id="scene-page-heading" class="page-heading"><div><p class="eyebrow" data-i18n="policyWorkspace">POLICY WORKSPACE</p><h1 data-i18n="scenesTitle">Scenes and Specs</h1>
+<div id="scene-page-heading" class="page-heading"><div><p class="eyebrow" data-i18n="policyWorkspace">POLICY WORKSPACE</p><h1 data-i18n="scenesTitle">Scenes and Policies</h1>
 <p data-i18n="scenesIntro">Configure the checks for a scenario. Draft edits do not change the active version.</p>
 </div><button id="new-scene" type="button" data-i18n="createScene">Create scene</button></div>
 <p id="spec-message" role="status" aria-live="polite"></p>
@@ -52,10 +52,10 @@
 <label for="scene-select" data-i18n="selectScene">Select scene</label>
 <select id="scene-select"></select>
 </div>
-<label for="policy-select" data-i18n="selectSpec">Select Spec</label><select id="policy-select"></select>
-<details id="spec-create-panel"><summary data-i18n="createSpec">Create Spec</summary><form id="spec-create-form">
-<label><span data-i18n="specName">Spec name</span><input name="name" required maxlength="100" autocomplete="off"></label>
-<button type="submit" data-i18n="createSpec">Create Spec</button></form></details>
+<label for="policy-select" data-i18n="selectSpec">Select Policy</label><select id="policy-select"></select>
+<details id="spec-create-panel"><summary data-i18n="createSpec">Create Policy</summary><form id="spec-create-form">
+<label><span data-i18n="specName">Policy name</span><input name="name" required maxlength="100" autocomplete="off"></label>
+<button type="submit" data-i18n="createSpec">Create Policy</button></form></details>
 <div id="spec-editor" hidden>
 <div class="tabs" role="tablist" aria-label="Spec"><button id="tab-draft" type="button" role="tab" aria-selected="true" aria-controls="draft-panel" data-i18n="draftTab">Draft</button><button id="tab-history" type="button" role="tab" aria-selected="false" aria-controls="history-panel" tabindex="-1" data-i18n="historyTab">Version history</button></div>
 <div id="draft-panel" role="tabpanel" aria-labelledby="tab-draft">
@@ -64,7 +64,7 @@
 <div class="draft-notice-actions"><button id="start-spec-draft" type="button" data-i18n="editActiveSpec">Edit a copy of this version</button></div>
 </div>
 <div id="spec-preview-retry" class="preview-retry" hidden><p id="spec-preview-warning" role="status" data-i18n="activeSpecPreviewFailed">The active version could not be loaded. Reloading its preview will preserve draft edits.</p><button id="retry-spec-preview" class="secondary" type="button" data-i18n="retrySpecPreview" hidden>Reload policy</button></div>
-<div id="spec-editor-surface" class="editor-surface"><div class="editor-heading"><label id="spec-editor-label" for="spec-yaml" data-i18n="specDraft">Spec draft (YAML)</label><span class="file-format">YAML</span><button id="spec-example" class="text-button" type="button" data-i18n="insertSpecExample">Insert example</button></div>
+<div id="spec-editor-surface" class="editor-surface"><div class="editor-heading"><label id="spec-editor-label" for="spec-yaml" data-i18n="specDraft">Policy draft (GuardrailSpec YAML)</label><span class="file-format">YAML</span><button id="spec-example" class="text-button" type="button" data-i18n="insertSpecExample">Insert example</button></div>
 <div id="yaml-editor" class="yaml-editor">
 <pre id="yaml-lines" class="yaml-lines" aria-hidden="true"></pre>
 <div class="yaml-code"><pre id="yaml-highlight" aria-hidden="true"></pre><textarea id="spec-yaml" rows="16" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="spec-draft-hint editor-error"></textarea></div>
@@ -101,9 +101,9 @@
 <div class="page-heading"><div><p class="eyebrow" data-i18n="runWorkspace">RUN HISTORY</p><h1 data-i18n="runsTitle">Runs</h1><p data-i18n="runsIntro">Inspect immutable Guardrail evaluations and their decisions.</p></div><button id="reload-runs" class="secondary" type="button" data-i18n="reloadRuns">Reload Runs</button></div>
 <p id="run-message" role="status" aria-live="polite"></p>
 <div id="run-surface" class="surface" aria-busy="false">
-<div class="run-filters"><label><span data-i18n="businessId">Business ID</span><input id="run-business-filter" autocomplete="off" spellcheck="false" aria-describedby="run-business-hint"><small id="run-business-hint" class="field-hint" data-i18n="businessIdHint">Exact match, up to 128 UTF-8 bytes; for example a release or ticket number.</small></label><label><span data-i18n="sceneKey">Scene key</span><input id="run-scene-filter" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,63}" autocomplete="off" spellcheck="false"></label><label><span data-i18n="stateLabel">Status</span><select id="run-status-filter"><option value="" data-i18n="allStatuses">All statuses</option><option value="OPEN">OPEN</option><option value="FINISHED">FINISHED</option><option value="EXPIRED">EXPIRED</option></select></label><button id="apply-run-filters" type="button" data-i18n="applyFilters">Apply filters</button></div>
+<div class="run-filters"><label><span data-i18n="businessId">Business ID</span><input id="run-business-filter" autocomplete="off" spellcheck="false" aria-describedby="run-business-hint"><small id="run-business-hint" class="field-hint sr-only" data-i18n="businessIdHint">Exact match, up to 128 UTF-8 bytes; for example a release or ticket number.</small></label><label><span data-i18n="applicationLabel">Application</span><input id="run-app-filter" autocomplete="off" spellcheck="false" maxlength="128" data-i18n-placeholder="searchApplication" placeholder="Search application ID"></label><label><span data-i18n="sceneKey">Scene key</span><input id="run-scene-filter" maxlength="64" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,63}" autocomplete="off" spellcheck="false"></label><label><span data-i18n="stateLabel">Status</span><select id="run-status-filter"><option value="" data-i18n="allStatuses">All statuses</option><option value="OPEN">OPEN</option><option value="FINISHED">FINISHED</option><option value="EXPIRED">EXPIRED</option></select></label><label><span data-i18n="finalResultLabel">Final result</span><select id="run-result-filter"><option value="" data-i18n="allResults">All results</option><option value="PASS">PASS</option><option value="BLOCKED">BLOCKED</option><option value="UNKNOWN">UNKNOWN</option></select></label><div class="run-filter-actions"><button id="apply-run-filters" type="button" data-i18n="applyFilters">Apply filters</button><button id="reset-run-filters" class="secondary" type="button" data-i18n="resetFilters">Reset</button></div></div>
 <div id="run-empty" class="empty-state" hidden><span class="empty-icon" aria-hidden="true">≡</span><h3 data-i18n="noRunsTitle">No Runs found</h3><p data-i18n="noRunsHint">Create a Run through the runtime API, then reload this page.</p></div>
-<div id="run-table-wrap" class="table-scroll"><table><thead><tr><th data-i18n="runId">Run ID</th><th data-i18n="businessId">Business ID</th><th data-i18n="sceneKey">Scene key</th><th data-i18n="specVersion">Spec</th><th data-i18n="stateLabel">Status</th><th data-i18n="resultLabel">Result</th><th data-i18n="decisionLabel">Decision</th><th data-i18n="createdAt">Created</th><th><span class="sr-only" data-i18n="viewRun">View Run</span></th></tr></thead><tbody id="run-rows"></tbody></table></div>
+<div class="run-list-heading"><span id="run-scene-heading" data-i18n="allScenes">All scenes</span><span id="run-count" class="run-count" aria-live="polite"></span></div><div id="run-table-wrap" class="table-scroll"><table class="run-list-table"><thead><tr><th data-i18n="runRecordId">ID</th><th data-i18n="applicationLabel">Application</th><th data-i18n="sceneKey">Scene</th><th data-i18n="stateLabel">Status</th><th data-i18n="finalResultLabel">Final result</th><th data-i18n="operatorLabel">Operator</th><th data-i18n="createdAt">Created</th><th><span class="sr-only" data-i18n="viewRun">View Run</span></th></tr></thead><tbody id="run-rows"></tbody></table></div>
 <div id="run-pagination" class="pagination"><button id="previous-runs" class="secondary" type="button" data-i18n="previousPage">Previous</button><button id="next-runs" class="secondary" type="button" data-i18n="nextPage">Next</button></div>
 </div>
 </div>

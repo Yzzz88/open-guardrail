@@ -16,5 +16,6 @@ database:
 # Never put real credentials in this example.
 
 # Explicitly trust caller-supplied operator IDs (no credential check).
-# Send operator in JSON or X-Operator; Spec maintainers use <namespace>:<operator>.
+# Send operator in JSON or X-Operator; the actor ID and Spec maintainer are the operator itself.
+# The historical setting name enables trusted-operator mode; its value is not an actor ID prefix.
 # trusted_operator_namespace: example

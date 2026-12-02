@@ -17,12 +17,12 @@ func TestAuditPaginationIsolationAndHistoricalDetails(t *testing.T) {
 			scope := audit.Scope{WorkspaceID: "default", ProjectID: "default"}
 			insert := func(raw any, scoped bool) {
 				t.Helper()
-				query := `INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id,details_json) VALUES('test_event','private-actor',(SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),100,'test','private-resource',$3)`
+				query := `INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id,details_json) VALUES('test_event','private-actor',(SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,'test','private-resource',$4)`
 				workspace, project := "default", "default"
 				if !scoped {
 					workspace, project = "missing", "missing"
 				}
-				if _, err := store.db.ExecContext(ctx, query, workspace, project, raw); err != nil {
+				if _, err := store.db.ExecContext(ctx, query, workspace, project, store.driver.storedTime(100), raw); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -98,7 +98,7 @@ func TestAuditDetailByteBoundInDatabase(t *testing.T) {
 			}
 			for _, test := range cases {
 				raw := `{"v":"` + test.body + `"}`
-				_, err := store.db.ExecContext(ctx, `INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_id,details_json) VALUES('byte_bound','admin',(SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),100,$3,$4)`, "default", "default", test.name, raw)
+				_, err := store.db.ExecContext(ctx, `INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_id,details_json) VALUES('byte_bound','admin',(SELECT id FROM workspace WHERE workspace_id=$1),(SELECT id FROM project WHERE project_id=$2),$3,$4,$5)`, "default", "default", store.driver.storedTime(100), test.name, raw)
 				if err != nil {
 					t.Fatal(err)
 				}

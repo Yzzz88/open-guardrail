@@ -30,7 +30,7 @@ var validRunResourceID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$
 type runOptions struct {
 	server, tokenFile, scene, status, cursor, changeSetFile, submissionFile, operationID, runID, submissionID string
 	limit                                                                                                     int
-	resourcesFile, reportFile, businessID                                                                     string
+	resourcesFile, referencesFile, reportFile, businessID, referenceKind, referenceID                         string
 	waitTimeout                                                                                               time.Duration
 	waitInterval                                                                                              time.Duration
 }
@@ -144,6 +144,7 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 	if command == "create" {
 		flags.StringVar(&opts.scene, "scene", "", "Scene key")
 		flags.StringVar(&opts.resourcesFile, "resources", "", "optional JSON array file of trusted resource references (kind/id)")
+		flags.StringVar(&opts.referencesFile, "references", "", "optional JSON array file of external Run references")
 		flags.StringVar(&opts.changeSetFile, "change-set", "", "JSON object file")
 		flags.StringVar(&opts.tokenFile, "submission-credential-file", "", "new private file for the Run Submission Credential")
 		flags.StringVar(&opts.operationID, "operation-id", "", "stable retry identifier; generated when omitted")
@@ -163,6 +164,8 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 		flags.StringVar(&opts.status, "status", "", "optional Run status: OPEN, FINISHED or EXPIRED")
 		flags.IntVar(&opts.limit, "limit", runapp.DefaultListLimit, "maximum Runs to return (1-100)")
 		flags.StringVar(&opts.cursor, "cursor", "", "opaque cursor returned by the preceding page")
+		flags.StringVar(&opts.referenceKind, "reference-kind", "", "external reference kind")
+		flags.StringVar(&opts.referenceID, "reference-id", "", "external reference ID")
 	}
 	if command == "submission" {
 		flags.StringVar(&opts.submissionID, "submission-id", "", "persisted Submission ID within the Run")
@@ -181,13 +184,16 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 	} else if flags.NArg() != 0 {
 		return opts, usageError("unexpected positional arguments")
 	}
-	resourcesProvided, businessProvided := false, false
+	resourcesProvided, referencesProvided, businessProvided := false, false, false
 	flags.Visit(func(current *flag.Flag) {
 		if current.Name == "business-id" {
 			businessProvided = true
 		}
 		if current.Name == "resources" {
 			resourcesProvided = true
+		}
+		if current.Name == "references" {
+			referencesProvided = true
 		}
 	})
 	outputEmpty := false
@@ -204,6 +210,12 @@ func parseRunOptions(command string, args []string, out io.Writer) (runOptions, 
 	}
 	if resourcesProvided && opts.resourcesFile == "" {
 		return opts, usageError("--resources cannot be empty")
+	}
+	if referencesProvided && opts.referencesFile == "" {
+		return opts, usageError("--references cannot be empty")
+	}
+	if command == "list" && ((opts.referenceKind == "") != (opts.referenceID == "") || (opts.referenceKind != "" && !(resource.Reference{Kind: opts.referenceKind, ID: opts.referenceID}).Valid())) {
+		return opts, usageError("--reference-kind and --reference-id must be valid and supplied together")
 	}
 	if command == "submission" && !validRunResourceID.MatchString(opts.submissionID) {
 		return opts, usageError("--submission-id must be a valid Submission ID")
@@ -259,6 +271,10 @@ func listRuns(opts runOptions, client *apiClient, out io.Writer) error {
 	if opts.cursor != "" {
 		cursor := contract.RunCursor(opts.cursor)
 		params.Cursor = &cursor
+	}
+	if opts.referenceKind != "" {
+		kind, id := contract.RunReferenceKindFilter(opts.referenceKind), contract.RunReferenceIDFilter(opts.referenceID)
+		params.ReferenceKind, params.ReferenceId = &kind, &id
 	}
 	result, err := client.generated.ListPolicyRunsWithResponse(context.Background(), params)
 	if err != nil {
@@ -448,7 +464,24 @@ func createRun(opts runOptions, client *apiClient, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		request.Resources = &refs
+		request.PolicySelection = &contract.PolicySelection{Resources: &refs}
+	}
+	if opts.referencesFile != "" {
+		data, err := readInputFile(opts.referencesFile, resource.MaxResources*8192)
+		if err != nil {
+			return usageError("references must be a readable JSON file")
+		}
+		var refs []resource.RunReference
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&refs) != nil || decoder.Decode(new(any)) != io.EOF || !resource.ValidRunReferences(refs) {
+			return usageError("invalid Run references")
+		}
+		items := make([]contract.RunReference, len(refs))
+		for i, ref := range refs {
+			items[i] = contract.RunReference{Kind: ref.Kind, Id: ref.ID}
+		}
+		request.References = &items
 	}
 	generatedOperationID := false
 	if opts.operationID == "" {

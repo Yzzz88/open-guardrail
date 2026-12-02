@@ -60,7 +60,7 @@ characters. Unknown fields are rejected.
 | --- | --- | --- |
 | `apiVersion` | Yes | Exactly `guardrail.open/v1alpha1`. |
 | `kind` | Yes | Exactly `GuardrailSpec`. |
-| `metadata.name` | Yes | Spec identifier. Use 1–128 lowercase letters, digits or hyphens; start with a letter and end with a letter or digit. |
+| `metadata.name` | Yes | YAML document label, not a Policy identity. It may repeat across Policies or change between Revisions. Use 1–128 lowercase letters, digits or hyphens; start with a letter and end with a letter or digit. |
 | `spec.description` | Yes | Purpose of the Spec; at most 1,024 characters. |
 | `spec.instructions` | Yes | Instructions for the evaluator; at most 8,000 characters. |
 | `spec.validForSeconds` | No | Lifetime in seconds of a terminal Decision. It starts when the Run finishes (`FINISHED`) or at the logical deadline if the Run expires (`EXPIRED`). Positive base-10 integer from `1` to `9007199254740991`; default `3600`. Write it without quotes or leading zeros. |

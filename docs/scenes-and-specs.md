@@ -1,4 +1,4 @@
-# Scenes, Policies and GuardrailSpecs
+# Scenes, Policies and GuardrailSpec YAML
 
 The console, CLI and management API use direct access. Only assessment submission requires a Run credential. See [Access](access.md).
 
@@ -11,31 +11,23 @@ Revision, immutable published Revisions and one active Revision. Revisions are i
 services by `policyRevisionId`; the number is only for display. See
 [core concepts](concepts.md) for the shared terminology.
 
-## Spec identity
+## Policy identity and YAML labels
 
-`metadata.name` is the immutable Spec business key, unique within its Project and
-Scene. Creating another Policy requires `POST /api/v1alpha1/scenes/{key}/policies`
-with `{"name":"Display label","specKey":"recovery-check"}` and `Idempotency-Key`.
-`name` is a display label and may repeat. `specKey` must start with a lowercase
-letter, contain only lowercase letters, digits and hyphens, end with a letter or
-digit, and contain at most 128 characters. Scene initialization derives it from
-the supplied YAML. Policy responses expose it as `specKey`.
-Exact retries of creation records from before this field was introduced may still
-omit `specKey`. Supplying it on a legacy retry must match the existing identity;
-replay never registers or changes that identity. New creation always requires it.
+A Policy is identified by its generated `policyId`. Creating one requires
+`POST /api/v1alpha1/scenes/{key}/policies` with a display `name` and an
+`Idempotency-Key`. The YAML in each Revision uses `kind: GuardrailSpec`;
+its `metadata.name` is a document label, not a Policy key. It may be shared
+by other Policies or changed in a later Revision. Published Revisions remain
+immutable. Bindings and Runs refer to the Policy and Revision IDs.
 
-Every Revision's YAML must keep the same `metadata.name`. Drafts may be empty or
-incomplete; saving a readable different name, publishing it or activating a
-historical Revision with a different name returns `409 SPEC_KEY_MISMATCH`.
-Creating a duplicate key returns `409 SPEC_KEY_CONFLICT`. Archiving a Policy does
-not release its key. Run and binding references continue to use `policyId`.
-
-Legacy Policies remain readable with `specKey` absent. On their first Draft save,
-publication or activation, the service registers the name from their active
-Revision, otherwise latest published Revision, otherwise Draft. Existing names
-are reserved even before registration. Historical duplicate names return a
-conflict on registration and require explicit data cleanup; they are never
-silently renamed or rewritten at startup.
+Callers may supply `sourceKey` (up to 64 characters) and `sourceJson` (up to
+1024 characters) when creating a Policy. These are opaque, nullable Policy
+attributes: OpenGuardrail stores and returns the supplied strings without
+deriving a key, parsing the text, or applying uniqueness rules. Use
+`PUT /api/v1alpha1/policies/{policyId}/source` to replace both values on an
+existing Policy; omitted or null values clear the corresponding column.
+Historical Policies retain null values. Database migration 16 adds these
+columns and removes `spec_key` and its index.
 
 ## Initialize a Scene
 
@@ -61,17 +53,9 @@ Scenes persist the actor from the authenticated server scope and reject
 initialization without a valid actor. Editing an existing Scene or replaying
 initialization never replaces its creator.
 
-Historical Scenes without a recorded creator keep SQL `NULL` and return
-`"createdBy": null` without placeholder identities or backfill from default
-Policy maintainers, since the default Policy can change and its maintainer list
-can be edited or transferred.
-
-Apply `00010_scene_created_by.sql` for SQLite or PostgreSQL storage.
-In `auto` migration mode, rollback follows the
-[standard backup/restore procedure](releases.md) because older binaries reject
-schema version 10; in `external` mode, keep the additive nullable column on
-rollback so recorded attribution is retained. See
-[database migration mode](configuration.md#schema-migration-mode).
+New databases include Scene creator attribution in the bundled schema. If an
+externally managed schema is used, prepare the same column before startup.
+See [database migration mode](configuration.md#schema-migration-mode).
 
 ## Edit and publish
 
@@ -119,10 +103,11 @@ management lookup by Revision ID can read either state. See the
 - `POST /api/v1alpha1/policies/{policyId}/revisions`: publish complete YAML directly with `Idempotency-Key`.
 - `PUT /api/v1alpha1/policies/{policyId}/active-revision`: activate a Revision using `expectedActiveRevisionId` for compare-and-swap.
 - `PUT /api/v1alpha1/scenes/{key}/default-policy`: select an active Policy with `expectedDefaultPolicyId`.
-- `PATCH /api/v1alpha1/scenes/{key}`: change `runTtlSeconds` for future Runs only.
+- `PATCH /api/v1alpha1/scenes/{key}`: send `name` alone to rename the Scene without changing its key; do not combine `name` with `runTtlSeconds` or `plugins`. Changes to `runTtlSeconds` affect future Runs only.
 
 A Policy can be archived and restored, but the default Policy must be changed
-before archiving it. Published Revisions and existing Runs remain intact.
+and any resource bindings pointing to it must be removed before archiving it.
+Published Revisions and existing Runs remain intact.
 Archived Policies cannot be edited, published, activated or used to create Runs.
 An existing Draft remains readable while its Policy is archived. Archiving does
 not delete or publish the Draft; restoring the Policy allows editing and

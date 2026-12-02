@@ -12,6 +12,12 @@ import (
 func (s *server) GetPolicy(w http.ResponseWriter, r *http.Request, policyId string) {
 	s.modelPolicyRoute(w, r)
 }
+func (s *server) RenamePolicy(w http.ResponseWriter, r *http.Request, policyId string, params contract.RenamePolicyParams) {
+	s.modelPolicyRoute(w, r)
+}
+func (s *server) SetPolicySource(w http.ResponseWriter, r *http.Request, policyId string, params contract.SetPolicySourceParams) {
+	s.modelPolicyRoute(w, r)
+}
 func (s *server) ActivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params contract.ActivatePolicyRevisionParams) {
 	s.modelPolicyRoute(w, r)
 }
@@ -92,6 +98,9 @@ func (s *server) ListSceneModels(w http.ResponseWriter, r *http.Request) {
 	s.modelSceneRoute(w, r)
 }
 func (s *server) GetSceneModel(w http.ResponseWriter, r *http.Request, key string) {
+	s.modelSceneRoute(w, r)
+}
+func (s *server) DeleteScene(w http.ResponseWriter, r *http.Request, key string, params contract.DeleteSceneParams) {
 	s.modelSceneRoute(w, r)
 }
 func (s *server) SetSceneTTL(w http.ResponseWriter, r *http.Request, key string, params contract.SetSceneTTLParams) {

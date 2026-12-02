@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -119,7 +118,7 @@ func TestGeneratedPrimaryKeysAndBusinessUniqueness(t *testing.T) {
 			if _, err := store.db.Exec("INSERT INTO workspace(workspace_id,name) VALUES('unique','Duplicate')"); err == nil {
 				t.Fatal("duplicate business identifier accepted")
 			}
-			if _, err := store.db.Exec("INSERT INTO audit_event(event_type,actor_id,occurred_at) VALUES('test','test',0)"); err != nil {
+			if _, err := store.db.Exec("INSERT INTO audit_event(event_type,actor_id,occurred_at) VALUES('test','test',$1)", store.driver.storedTime(0)); err != nil {
 				t.Fatal(err)
 			}
 			if err := store.db.QueryRow("SELECT id FROM audit_event").Scan(&id); err != nil || id < 1 {
@@ -133,16 +132,13 @@ func TestSQLitePrimaryKeySchema(t *testing.T) {
 	store := identityStore(t, "sqlite")
 	ctx := context.Background()
 	for table, column := range map[string]string{
-		"identity_state":            "id",
 		"workspace":                 "id",
 		"project":                   "id",
-		"local_user":                "id",
-		"admin_session":             "id",
-		"project_api_key":           "id",
 		"audit_event":               "id",
 		"scene":                     "id",
 		"idempotency_record":        "id",
 		"policy":                    "id",
+		"resource_admin":            "id",
 		"policy_revision":           "id",
 		"guardrail_run":             "id",
 		"submission":                "id",
@@ -159,15 +155,6 @@ func TestSQLitePrimaryKeySchema(t *testing.T) {
 		if count != 1 {
 			t.Errorf("%s.%s must be a NOT NULL primary key", table, column)
 		}
-	}
-	var definition string
-	if err := store.db.QueryRowContext(ctx,
-		"SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'identity_state'",
-	).Scan(&definition); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.ToUpper(definition), "WITHOUT ROWID") {
-		t.Fatal("identity_state must be WITHOUT ROWID")
 	}
 }
 

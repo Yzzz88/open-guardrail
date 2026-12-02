@@ -252,7 +252,7 @@ in temporary paths and installed atomically after successful assembly.
 The project uses Apache-2.0 and the public module path
 `github.com/alibaba/open-guardrail`.
 
-## Preview compatibility and upgrades
+## Preview compatibility and storage
 
 The `v1alpha1` label does not promise compatibility between every preview build.
 Release notes must describe changes to API requests, CLI behavior, GuardrailSpec
@@ -261,27 +261,13 @@ from one archive by default. When mixing versions, inspect
 `GET /api/v1alpha1/meta/capabilities` for the advertised CLI compatibility range;
 the protocol range is independent of the server build version.
 
-Schema 3 includes the initial schema, resource binding table (migration 2) and
-optional Run selection/audit details (migration 3). In `auto` mode, a new database
-is initialized and compatible version-1/2 databases from this source lineage
-receive the bundled additions before the HTTP listener opens. Stored Policy
-Revisions and existing Runs retain their identity and evidence; absent historical
-selection evidence stays absent. The migration regression covers a version-1
-SQLite database with an existing Policy, Revision and Run. PostgreSQL migration
-and binding behavior also require the backend CI with a disposable database.
+For the first user version, use a new SQLite or PostgreSQL database. In `auto`
+mode, the service applies its bundled schema before opening the HTTP listener.
+Historical development databases are outside the supported setup path.
 
-In `external` mode, prepare the business schema before startup; the server does
-not require migration-version records or run migrations. In `auto` mode, an older
-server rejects a database whose recorded migration version is newer than its
-bundled migrations. This is not a promise to convert arbitrary historical
-development schemas. Switching drivers or database URLs does not transfer data.
-
-Before upgrading, stop writers and take a consistent backup of the database.
-For SQLite, account for its WAL state; for PostgreSQL, use a consistent backup
-and restore procedure. Upgrade one service instance and check readiness and
-existing records before resuming use. To roll back, stop the new server and
-restore the pre-upgrade backup with the matching old server. No automatic
-downgrade command is provided. See
+In `external` mode, prepare the current business schema before startup; the
+server does not require migration-version records or run migrations. Switching
+drivers or database URLs does not transfer data. See
 [database migration mode](configuration.md#schema-migration-mode).
 
 Fixes target the default branch and subsequent preview builds. There are no

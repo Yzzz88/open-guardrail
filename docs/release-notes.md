@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- `POST /api/v1alpha1/scenes/{key}/policies` (`CreatePolicyRequest`) no longer
+  accepts the removed `specKey` field; callers still sending `specKey` will
+  receive `400 INVALID_ARGUMENT`. Legacy `specKey` idempotency retry formats
+  are also removed.
+
+- SQLite `DATETIME` values use the deployment timezone. PostgreSQL
+  `TIMESTAMPTZ` preserves instants and displays them in the database session
+  timezone. Follow the [date and time checks](operations/local-datetime-cutover.md)
+  for a new database.
+
+- Resource administrators now inherit management rights from platform,
+  workspace, project and Scene to Policy. Creating or changing another
+  operator's Policy, Scene settings or bindings can now return 403 unless the
+  caller manages that Scene or an ancestor. Existing Policy maintainer API
+  fields remain available.
+- This first user version starts with a new SQLite or PostgreSQL database.
+  Historical development schemas are outside the supported setup path. The
+  HTTP API updates direct Policy administrators; ancestor grants are available
+  to service integrations but have no HTTP management endpoint. Binding writes
+  require Scene or ancestor administration. Workspace-scoped audit queries do
+  not return platform-level administrator events.
+- Trusted-operator actor IDs use the supplied `operator` directly;
+  `trusted_operator_namespace` does not prefix them.
 - Run Submission top-level and Check summaries now accept up to 8192 UTF-16
   code units each; Evidence query/result summaries accept up to 4096 each.
   Per-Evidence 16 KiB, 100-Evidence and 1 MiB request limits still apply. Align
@@ -117,12 +140,10 @@ Fixes target the default branch and subsequent preview builds. There are no
 maintenance branches, backported security fixes or fixed security-response times.
 Report vulnerabilities using [SECURITY.md](../SECURITY.md).
 
-Schema version 3 adds resource bindings and optional Run/audit details. `auto`
-applies the bundled migrations to a new database or the compatible version-1/2
-schema from this source lineage. Existing Runs retain their frozen Revision and
-their stored selection evidence or its absence. Arbitrary historical development
-schemas and data transfer between databases are unsupported. Back up before an
-upgrade; see [upgrade and rollback](releases.md#preview-compatibility-and-upgrades).
+For the first user version, start with a new SQLite or PostgreSQL database.
+`auto` applies the bundled schema before opening the listener. Historical
+development schemas are outside the supported setup path; see
+[storage configuration](configuration.md#schema-migration-mode).
 
 ### Known limitations
 

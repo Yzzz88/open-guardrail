@@ -8,9 +8,11 @@ import (
 	"github.com/alibaba/open-guardrail/internal/application/audit"
 	runapp "github.com/alibaba/open-guardrail/internal/application/run"
 	"github.com/alibaba/open-guardrail/internal/application/spec"
+	"github.com/alibaba/open-guardrail/internal/application/workspace"
 )
 
 type Options struct {
+	Workspaces               workspace.Repository
 	Audits                   *audit.Service
 	Logger                   *slog.Logger
 	TrustedOperatorNamespace string

@@ -41,3 +41,22 @@ func (s *Service) SetPolicyMaintainers(ctx context.Context, scope Scope, id stri
 	slices.Sort(maintainers)
 	return s.repository.SetPolicyMaintainers(ctx, scope, id, maintainers)
 }
+
+func (s *Service) CanAdmin(ctx context.Context, scope Scope, chain []Target) (bool, error) {
+	if scope.Unrestricted {
+		return true, nil
+	}
+	return s.repository.CanAdmin(ctx, scope.ActorID, chain)
+}
+
+func (s *Service) ListResourceAdmins(ctx context.Context, target Target) ([]string, error) {
+	return s.repository.ListResourceAdmins(ctx, target)
+}
+
+func (s *Service) ListAdminResources(ctx context.Context, actorID string, resourceType ResourceType) ([]string, error) {
+	return s.repository.ListAdminResources(ctx, actorID, resourceType)
+}
+
+func (s *Service) SetResourceAdmins(ctx context.Context, scope Scope, target Target, actors []string) ([]string, error) {
+	return s.repository.SetResourceAdmins(ctx, scope, target, actors)
+}

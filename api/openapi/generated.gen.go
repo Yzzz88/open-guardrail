@@ -284,6 +284,21 @@ func (e CSRF) Valid() bool {
 	}
 }
 
+// Defines values for RenamePolicyParamsXGuardrailCSRF.
+const (
+	RenamePolicyParamsXGuardrailCSRFN1 RenamePolicyParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the RenamePolicyParamsXGuardrailCSRF enum.
+func (e RenamePolicyParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case RenamePolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ActivatePolicyRevisionParamsXGuardrailCSRF.
 const (
 	ActivatePolicyRevisionParamsXGuardrailCSRFN1 ActivatePolicyRevisionParamsXGuardrailCSRF = "1"
@@ -359,6 +374,21 @@ func (e PublishPolicyRevisionParamsXGuardrailCSRF) Valid() bool {
 	}
 }
 
+// Defines values for SetPolicySourceParamsXGuardrailCSRF.
+const (
+	SetPolicySourceParamsXGuardrailCSRFN1 SetPolicySourceParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the SetPolicySourceParamsXGuardrailCSRF enum.
+func (e SetPolicySourceParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case SetPolicySourceParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ArchivePolicyParamsXGuardrailCSRF.
 const (
 	ArchivePolicyParamsXGuardrailCSRFN1 ArchivePolicyParamsXGuardrailCSRF = "1"
@@ -383,6 +413,21 @@ const (
 func (e UnarchivePolicyParamsXGuardrailCSRF) Valid() bool {
 	switch e {
 	case UnarchivePolicyParamsXGuardrailCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeleteSceneParamsXGuardrailCSRF.
+const (
+	DeleteSceneParamsXGuardrailCSRFN1 DeleteSceneParamsXGuardrailCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteSceneParamsXGuardrailCSRF enum.
+func (e DeleteSceneParamsXGuardrailCSRF) Valid() bool {
+	switch e {
+	case DeleteSceneParamsXGuardrailCSRFN1:
 		return true
 	default:
 		return false
@@ -553,11 +598,10 @@ type Capabilities struct {
 
 // CreatePolicyRequest defines model for CreatePolicyRequest.
 type CreatePolicyRequest struct {
-	Name     string             `json:"name"`
-	Resource *ResourceReference `json:"resource,omitempty"`
-
-	// SpecKey Immutable Spec business key, unique within its Project and Scene and equal to YAML metadata.name. Omitted on legacy Policies until registered on their first write.
-	SpecKey *SpecKey `json:"specKey,omitempty"`
+	Name       string             `json:"name"`
+	Resource   *ResourceReference `json:"resource,omitempty"`
+	SourceJson *string            `json:"sourceJson,omitempty"`
+	SourceKey  *string            `json:"sourceKey,omitempty"`
 }
 
 // CreatePolicyRunRequest defines model for CreatePolicyRunRequest.
@@ -566,14 +610,10 @@ type CreatePolicyRunRequest struct {
 	BusinessId *string         `json:"businessId,omitempty"`
 	ChangeSet  json.RawMessage `json:"changeSet"`
 
-	// PolicyRevisionRef Explicit immutable Revision selection, mutually exclusive with resource bindings.
-	PolicyRevisionRef *struct {
-		PolicyRevisionId string `json:"policyRevisionId"`
-	} `json:"policyRevisionRef,omitempty"`
-
-	// Resources Selection input supplied by a trusted integration, not verified business ownership. Omission or entirely unbound resources selects the scene default. Rejected with policyRevisionRef.
-	Resources *[]ResourceReference `json:"resources,omitempty"`
-	SceneKey  SceneKey             `json:"sceneKey"`
+	// PolicySelection Trusted Policy/Revision selection input, not verified business ownership. revisionId requires runs:create-with-revision and is mutually exclusive with resources. Omit both to use the Scene default.
+	PolicySelection *PolicySelection `json:"policySelection,omitempty"`
+	References      *[]RunReference  `json:"references,omitempty"`
+	SceneKey        SceneKey         `json:"sceneKey"`
 }
 
 // Decision defines model for Decision.
@@ -623,13 +663,16 @@ type Policy struct {
 	Id               string               `json:"id"`
 	LifecycleState   PolicyLifecycleState `json:"lifecycleState"`
 
-	// Maintainers Authenticated actor IDs allowed to modify this Spec. The creator is the initial maintainer. Legacy Specs without reliable creator facts have an empty list and reject writes.
+	// Maintainers Direct Policy administrator IDs. The creator receives an initial direct grant. In trusted-operator mode, ancestor administrators also inherit management rights.
 	Maintainers []string `json:"maintainers"`
 	Name        string   `json:"name"`
 	SceneKey    SceneKey `json:"sceneKey"`
 
-	// SpecKey Immutable Spec business key, unique within its Project and Scene and equal to YAML metadata.name. Omitted on legacy Policies until registered on their first write.
-	SpecKey *SpecKey `json:"specKey,omitempty"`
+	// SourceJson Opaque caller-supplied Policy source text.
+	SourceJson *string `json:"sourceJson,omitempty"`
+
+	// SourceKey Opaque caller-supplied Policy source.
+	SourceKey *string `json:"sourceKey,omitempty"`
 }
 
 // PolicyLifecycleState defines model for Policy.LifecycleState.
@@ -686,10 +729,13 @@ type PolicyRevisionPage struct {
 
 // PolicyRun defines model for PolicyRun.
 type PolicyRun struct {
-	BusinessId         *string         `json:"businessId,omitempty"`
-	ChangeSet          json.RawMessage `json:"changeSet"`
-	ChangeSetDigest    string          `json:"changeSetDigest"`
-	CreatedAt          int64           `json:"createdAt"`
+	BusinessId      *string         `json:"businessId,omitempty"`
+	ChangeSet       json.RawMessage `json:"changeSet"`
+	ChangeSetDigest string          `json:"changeSetDigest"`
+	CreatedAt       int64           `json:"createdAt"`
+
+	// CreatedBy Actor recorded when the Run was created.
+	CreatedBy          *string         `json:"createdBy,omitempty"`
 	DeadlineAt         int64           `json:"deadlineAt"`
 	Decision           *Decision       `json:"decision,omitempty"`
 	DecisionExpiresAt  *int64          `json:"decisionExpiresAt,omitempty"`
@@ -700,6 +746,7 @@ type PolicyRun struct {
 	LatestSubmissionNo int64           `json:"latestSubmissionNo"`
 	PolicyId           string          `json:"policyId"`
 	PolicyRevisionId   string          `json:"policyRevisionId"`
+	References         *[]RunReference `json:"references,omitempty"`
 	Result             *RunResult      `json:"result,omitempty"`
 	RunTtlSeconds      int64           `json:"runTtlSeconds"`
 	SceneKey           SceneKey        `json:"sceneKey"`
@@ -727,9 +774,12 @@ type PolicyRunPage struct {
 
 // PolicyRunSummary Bounded Run list item. Read the Run detail endpoint for changeSet.
 type PolicyRunSummary struct {
-	BusinessId         *string                `json:"businessId,omitempty"`
-	ChangeSetDigest    string                 `json:"changeSetDigest"`
-	CreatedAt          int64                  `json:"createdAt"`
+	BusinessId      *string `json:"businessId,omitempty"`
+	ChangeSetDigest string  `json:"changeSetDigest"`
+	CreatedAt       int64   `json:"createdAt"`
+
+	// CreatedBy Actor recorded when the Run was created.
+	CreatedBy          *string                `json:"createdBy,omitempty"`
 	DeadlineAt         int64                  `json:"deadlineAt"`
 	Decision           *Decision              `json:"decision,omitempty"`
 	DecisionExpiresAt  *int64                 `json:"decisionExpiresAt,omitempty"`
@@ -740,6 +790,7 @@ type PolicyRunSummary struct {
 	LatestSubmissionNo int64                  `json:"latestSubmissionNo"`
 	PolicyId           string                 `json:"policyId"`
 	PolicyRevisionId   string                 `json:"policyRevisionId"`
+	References         *[]RunReference        `json:"references,omitempty"`
 	Result             *RunResult             `json:"result,omitempty"`
 	RunTtlSeconds      int64                  `json:"runTtlSeconds"`
 	SceneKey           SceneKey               `json:"sceneKey"`
@@ -749,6 +800,12 @@ type PolicyRunSummary struct {
 
 // PolicyRunSummaryStatus defines model for PolicyRunSummary.Status.
 type PolicyRunSummaryStatus string
+
+// PolicySelection Trusted Policy/Revision selection input, not verified business ownership. revisionId requires runs:create-with-revision and is mutually exclusive with resources. Omit both to use the Scene default.
+type PolicySelection struct {
+	Resources  *[]ResourceReference `json:"resources,omitempty"`
+	RevisionId *string              `json:"revisionId,omitempty"`
+}
 
 // PublishPolicyRevisionRequest defines model for PublishPolicyRevisionRequest.
 type PublishPolicyRevisionRequest struct {
@@ -761,6 +818,11 @@ type PutBindingRequest struct {
 	AllowDraft       *bool   `json:"allowDraft,omitempty"`
 	PolicyId         string  `json:"policyId"`
 	PolicyRevisionId *string `json:"policyRevisionId,omitempty"`
+}
+
+// RenamePolicyRequest defines model for RenamePolicyRequest.
+type RenamePolicyRequest struct {
+	Name string `json:"name"`
 }
 
 // ResourceReference defines model for ResourceReference.
@@ -777,6 +839,12 @@ type RevisionSummary struct {
 	PublishedAt    int64  `json:"publishedAt"`
 	PublishedBy    string `json:"publishedBy"`
 	RevisionNumber int64  `json:"revisionNumber"`
+}
+
+// RunReference Immutable external-object identifier for exact Run lookup. It does not select a Policy, establish ownership, or grant access.
+type RunReference struct {
+	Id   string `json:"id"`
+	Kind string `json:"kind"`
 }
 
 // RunReport defines model for RunReport.
@@ -870,6 +938,9 @@ type SceneKey = string
 
 // SceneModel defines model for SceneModel.
 type SceneModel struct {
+	// CreatedAt Unix seconds of Scene creation; null for historical Scenes.
+	CreatedAt *int64 `json:"createdAt"`
+
 	// CreatedBy Authenticated creator; null only when historical attribution is unknown.
 	CreatedBy       *string       `json:"createdBy"`
 	DefaultPolicyId *string       `json:"defaultPolicyId,omitempty"`
@@ -877,6 +948,12 @@ type SceneModel struct {
 	Name            string        `json:"name"`
 	Plugins         *ScenePlugins `json:"plugins,omitempty"`
 	RunTtlSeconds   int64         `json:"runTtlSeconds"`
+
+	// UpdatedAt Unix seconds of the last Scene modification; null for historical Scenes.
+	UpdatedAt *int64 `json:"updatedAt"`
+
+	// UpdatedBy Last Scene modifier; null for historical Scenes.
+	UpdatedBy *string `json:"updatedBy"`
 }
 
 // SceneModelList defines model for SceneModelList.
@@ -896,8 +973,15 @@ type SetPolicyMaintainersRequest struct {
 	Maintainers []string `json:"maintainers"`
 }
 
-// SetSceneTTLRequest defines model for SetSceneTTLRequest.
+// SetPolicySourceRequest defines model for SetPolicySourceRequest.
+type SetPolicySourceRequest struct {
+	SourceJson *string `json:"sourceJson,omitempty"`
+	SourceKey  *string `json:"sourceKey,omitempty"`
+}
+
+// SetSceneTTLRequest Send name alone to rename a Scene without changing its key. Do not combine name with runTtlSeconds or plugins; existing TTL and plugin updates remain supported.
 type SetSceneTTLRequest struct {
+	Name          *string       `json:"name,omitempty"`
 	Plugins       *ScenePlugins `json:"plugins,omitempty"`
 	RunTtlSeconds *int64        `json:"runTtlSeconds,omitempty"`
 }
@@ -939,9 +1023,6 @@ type SnapshotSubmitRequest struct {
 	Summary          string          `json:"summary"`
 	Verdict          RunResult       `json:"verdict"`
 }
-
-// SpecKey Immutable Spec business key, unique within its Project and Scene and equal to YAML metadata.name. Omitted on legacy Policies until registered on their first write.
-type SpecKey = string
 
 // StorageCapability Non-sensitive operating envelope of the active storage adapter
 type StorageCapability struct {
@@ -986,11 +1067,23 @@ type IdempotencyKey = string
 // RunBusinessIDFilter defines model for RunBusinessIDFilter.
 type RunBusinessIDFilter = string
 
+// RunCreatorFilter defines model for RunCreatorFilter.
+type RunCreatorFilter = string
+
 // RunCursor defines model for RunCursor.
 type RunCursor = string
 
 // RunLimit defines model for RunLimit.
 type RunLimit = int
+
+// RunReferenceIDFilter defines model for RunReferenceIDFilter.
+type RunReferenceIDFilter = string
+
+// RunReferenceKindFilter defines model for RunReferenceKindFilter.
+type RunReferenceKindFilter = string
+
+// RunResultFilter defines model for RunResultFilter.
+type RunResultFilter = RunResult
 
 // RunSceneFilter defines model for RunSceneFilter.
 type RunSceneFilter = SceneKey
@@ -1022,6 +1115,15 @@ type ListAuditEventsParams struct {
 	// Redacted Return actor/resource fingerprints and omit stored detail contents for sharing.
 	Redacted *bool `form:"redacted,omitempty" json:"redacted,omitempty"`
 }
+
+// RenamePolicyParams defines parameters for RenamePolicy.
+type RenamePolicyParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF RenamePolicyParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// RenamePolicyParamsXGuardrailCSRF defines parameters for RenamePolicy.
+type RenamePolicyParamsXGuardrailCSRF string
 
 // ActivatePolicyRevisionParams defines parameters for ActivatePolicyRevision.
 type ActivatePolicyRevisionParams struct {
@@ -1080,6 +1182,15 @@ type PublishPolicyRevisionParams struct {
 // PublishPolicyRevisionParamsXGuardrailCSRF defines parameters for PublishPolicyRevision.
 type PublishPolicyRevisionParamsXGuardrailCSRF string
 
+// SetPolicySourceParams defines parameters for SetPolicySource.
+type SetPolicySourceParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF SetPolicySourceParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// SetPolicySourceParamsXGuardrailCSRF defines parameters for SetPolicySource.
+type SetPolicySourceParamsXGuardrailCSRF string
+
 // ArchivePolicyParams defines parameters for ArchivePolicy.
 type ArchivePolicyParams struct {
 	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
@@ -1103,11 +1214,19 @@ type ListManagedPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
 	Status *RunStatusFilter `form:"status,omitempty" json:"status,omitempty"`
 
+	// Result Optional exact final verdict. An overdue OPEN Run matches UNKNOWN as its effective status is EXPIRED.
+	Result *RunResultFilter `form:"result,omitempty" json:"result,omitempty"`
+
 	// SceneKey Optional exact Scene key.
 	SceneKey *RunSceneFilter `form:"sceneKey,omitempty" json:"sceneKey,omitempty"`
 
+	// CreatedBy Optional exact actor recorded when the Run was created.
+	CreatedBy *RunCreatorFilter `form:"createdBy,omitempty" json:"createdBy,omitempty"`
+
 	// BusinessId Optional exact caller-owned business correlation ID, permanently bound to one Run. Combine with sceneKey for one Run.
-	BusinessId *RunBusinessIDFilter `form:"businessId,omitempty" json:"businessId,omitempty"`
+	BusinessId    *RunBusinessIDFilter    `form:"businessId,omitempty" json:"businessId,omitempty"`
+	ReferenceKind *RunReferenceKindFilter `form:"referenceKind,omitempty" json:"referenceKind,omitempty"`
+	ReferenceId   *RunReferenceIDFilter   `form:"referenceId,omitempty" json:"referenceId,omitempty"`
 
 	// Limit Maximum number of Runs returned.
 	Limit *RunLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1121,6 +1240,15 @@ type ListManagedRunSubmissionsParams struct {
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
 }
+
+// DeleteSceneParams defines parameters for DeleteScene.
+type DeleteSceneParams struct {
+	// XGuardrailCSRF Required for all management mutations. Browser requests must also pass exact Origin/Host and Sec-Fetch-Site checks. No cross-origin CORS is enabled.
+	XGuardrailCSRF DeleteSceneParamsXGuardrailCSRF `json:"X-Guardrail-CSRF"`
+}
+
+// DeleteSceneParamsXGuardrailCSRF defines parameters for DeleteScene.
+type DeleteSceneParamsXGuardrailCSRF string
 
 // SetSceneTTLParams defines parameters for SetSceneTTL.
 type SetSceneTTLParams struct {
@@ -1193,11 +1321,19 @@ type ListPolicyRunsParams struct {
 	// Status Optional effective Run status. Overdue OPEN Runs match EXPIRED rather than OPEN.
 	Status *RunStatusFilter `form:"status,omitempty" json:"status,omitempty"`
 
+	// Result Optional exact final verdict. An overdue OPEN Run matches UNKNOWN as its effective status is EXPIRED.
+	Result *RunResultFilter `form:"result,omitempty" json:"result,omitempty"`
+
 	// SceneKey Optional exact Scene key.
 	SceneKey *RunSceneFilter `form:"sceneKey,omitempty" json:"sceneKey,omitempty"`
 
+	// CreatedBy Optional exact actor recorded when the Run was created.
+	CreatedBy *RunCreatorFilter `form:"createdBy,omitempty" json:"createdBy,omitempty"`
+
 	// BusinessId Optional exact caller-owned business correlation ID, permanently bound to one Run. Combine with sceneKey for one Run.
-	BusinessId *RunBusinessIDFilter `form:"businessId,omitempty" json:"businessId,omitempty"`
+	BusinessId    *RunBusinessIDFilter    `form:"businessId,omitempty" json:"businessId,omitempty"`
+	ReferenceKind *RunReferenceKindFilter `form:"referenceKind,omitempty" json:"referenceKind,omitempty"`
+	ReferenceId   *RunReferenceIDFilter   `form:"referenceId,omitempty" json:"referenceId,omitempty"`
 
 	// Limit Maximum number of Runs returned.
 	Limit *RunLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1224,6 +1360,9 @@ type SubmitSnapshotParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// RenamePolicyJSONRequestBody defines body for RenamePolicy for application/json ContentType.
+type RenamePolicyJSONRequestBody = RenamePolicyRequest
+
 // ActivatePolicyRevisionJSONRequestBody defines body for ActivatePolicyRevision for application/json ContentType.
 type ActivatePolicyRevisionJSONRequestBody = ActivatePolicyRevisionRequest
 
@@ -1238,6 +1377,9 @@ type SetPolicyMaintainersJSONRequestBody = SetPolicyMaintainersRequest
 
 // PublishPolicyRevisionJSONRequestBody defines body for PublishPolicyRevision for application/json ContentType.
 type PublishPolicyRevisionJSONRequestBody = PublishPolicyRevisionRequest
+
+// SetPolicySourceJSONRequestBody defines body for SetPolicySource for application/json ContentType.
+type SetPolicySourceJSONRequestBody = SetPolicySourceRequest
 
 // SetSceneTTLJSONRequestBody defines body for SetSceneTTL for application/json ContentType.
 type SetSceneTTLJSONRequestBody = SetSceneTTLRequest
@@ -1348,16 +1490,28 @@ type ClientInterface interface {
 	// GetPolicy performs a GET /api/v1alpha1/policies/{policyId} (the `GetPolicy` operationId) request.
 	GetPolicy(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RenamePolicyWithBody performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+	RenamePolicyWithBody(ctx context.Context, policyId string, params *RenamePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenamePolicy performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+	RenamePolicy(ctx context.Context, policyId string, params *RenamePolicyParams, body RenamePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ActivatePolicyRevisionWithBody performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	ActivatePolicyRevisionWithBody(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ActivatePolicyRevision performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	ActivatePolicyRevision(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPolicyDraft performs a GET /api/v1alpha1/policies/{policyId}/draft (the `GetPolicyDraft` operationId) request.
@@ -1368,37 +1522,37 @@ type ClientInterface interface {
 	// SavePolicyDraftWithBody performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 	SavePolicyDraftWithBody(ctx context.Context, policyId string, params *SavePolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SavePolicyDraft performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 	SavePolicyDraft(ctx context.Context, policyId string, params *SavePolicyDraftParams, body SavePolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublishPolicyDraftWithBody performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyDraftWithBody(ctx context.Context, policyId string, params *PublishPolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublishPolicyDraft performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyDraft(ctx context.Context, policyId string, params *PublishPolicyDraftParams, body PublishPolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPolicyMaintainersWithBody performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+	// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 	SetPolicyMaintainersWithBody(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPolicyMaintainers performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+	// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 	SetPolicyMaintainers(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, body SetPolicyMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPolicyRevisions performs a GET /api/v1alpha1/policies/{policyId}/revisions (the `ListPolicyRevisions` operationId) request.
@@ -1409,14 +1563,26 @@ type ClientInterface interface {
 	// PublishPolicyRevisionWithBody performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyRevisionWithBody(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublishPolicyRevision performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyRevision(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, body PublishPolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPolicySourceWithBody performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+	SetPolicySourceWithBody(ctx context.Context, policyId string, params *SetPolicySourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPolicySource performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+	SetPolicySource(ctx context.Context, policyId string, params *SetPolicySourceParams, body SetPolicySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArchivePolicy performs a POST /api/v1alpha1/policies/{policyId}:archive (the `ArchivePolicy` operationId) request.
 	ArchivePolicy(ctx context.Context, policyId string, params *ArchivePolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1435,7 +1601,7 @@ type ClientInterface interface {
 
 	// GetManagedRunReport performs a GET /api/v1alpha1/runs/{runId}/report (the `GetManagedRunReport` operationId) request.
 	//
-	// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+	// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 	GetManagedRunReport(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListManagedRunSubmissions performs a GET /api/v1alpha1/runs/{runId}/submissions (the `ListManagedRunSubmissions` operationId) request.
@@ -1450,6 +1616,11 @@ type ClientInterface interface {
 
 	// ListSceneModels performs a GET /api/v1alpha1/scenes (the `ListSceneModels` operationId) request.
 	ListSceneModels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteScene performs a DELETE /api/v1alpha1/scenes/{key} (the `DeleteScene` operationId) request.
+	//
+	// Soft delete a Scene; its policies and Runs become invisible to management reads.
+	DeleteScene(ctx context.Context, key string, params *DeleteSceneParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSceneModel performs a GET /api/v1alpha1/scenes/{key} (the `GetSceneModel` operationId) request.
 	GetSceneModel(ctx context.Context, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1494,13 +1665,13 @@ type ClientInterface interface {
 	// CreatePolicyWithBody performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+	// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 	CreatePolicyWithBody(ctx context.Context, key string, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreatePolicy performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+	// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 	CreatePolicy(ctx context.Context, key string, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InitializeSceneWithBody performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
@@ -1514,6 +1685,11 @@ type ClientInterface interface {
 	//
 	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
 	InitializeScene(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkspaces performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
+	//
+	// Lists registered workspaces and all projects associated with each workspace.
+	ListWorkspaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetLiveness performs a GET /livez (the `GetLiveness` operationId) request.
 	GetLiveness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1548,12 +1724,12 @@ type ClientInterface interface {
 
 	// GetRunPolicyRevision performs a GET /runtime/v1alpha1/runs/{runId}/policy-revision (the `GetRunPolicyRevision` operationId) request.
 	//
-	// Read this Run's frozen immutable Revision in the default project.
+	// Read this Run's frozen Spec content in the default project.
 	GetRunPolicyRevision(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRunReport performs a GET /runtime/v1alpha1/runs/{runId}/report (the `GetRunReport` operationId) request.
 	//
-	// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+	// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 	GetRunReport(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RotatePolicySubmissionCredential performs a POST /runtime/v1alpha1/runs/{runId}/submission-credential:rotate (the `RotatePolicySubmissionCredential` operationId) request.
@@ -1633,10 +1809,42 @@ func (c *Client) GetPolicy(ctx context.Context, policyId string, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+// RenamePolicyWithBody performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+func (c *Client) RenamePolicyWithBody(ctx context.Context, policyId string, params *RenamePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenamePolicyRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenamePolicy performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+func (c *Client) RenamePolicy(ctx context.Context, policyId string, params *RenamePolicyParams, body RenamePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenamePolicyRequest(c.Server, policyId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ActivatePolicyRevisionWithBody performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request,
 // with any type of body and a specified content type.
 //
-// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) ActivatePolicyRevisionWithBody(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewActivatePolicyRevisionRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
@@ -1652,7 +1860,7 @@ func (c *Client) ActivatePolicyRevisionWithBody(ctx context.Context, policyId st
 // ActivatePolicyRevision performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) ActivatePolicyRevision(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewActivatePolicyRevisionRequest(c.Server, policyId, params, body)
 	if err != nil {
@@ -1683,7 +1891,7 @@ func (c *Client) GetPolicyDraft(ctx context.Context, policyId string, reqEditors
 // SavePolicyDraftWithBody performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request,
 // with any type of body and a specified content type.
 //
-// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) SavePolicyDraftWithBody(ctx context.Context, policyId string, params *SavePolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSavePolicyDraftRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
@@ -1699,7 +1907,7 @@ func (c *Client) SavePolicyDraftWithBody(ctx context.Context, policyId string, p
 // SavePolicyDraft performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) SavePolicyDraft(ctx context.Context, policyId string, params *SavePolicyDraftParams, body SavePolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSavePolicyDraftRequest(c.Server, policyId, params, body)
 	if err != nil {
@@ -1715,7 +1923,7 @@ func (c *Client) SavePolicyDraft(ctx context.Context, policyId string, params *S
 // PublishPolicyDraftWithBody performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request,
 // with any type of body and a specified content type.
 //
-// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) PublishPolicyDraftWithBody(ctx context.Context, policyId string, params *PublishPolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPublishPolicyDraftRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
@@ -1731,7 +1939,7 @@ func (c *Client) PublishPolicyDraftWithBody(ctx context.Context, policyId string
 // PublishPolicyDraft performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) PublishPolicyDraft(ctx context.Context, policyId string, params *PublishPolicyDraftParams, body PublishPolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPublishPolicyDraftRequest(c.Server, policyId, params, body)
 	if err != nil {
@@ -1747,7 +1955,7 @@ func (c *Client) PublishPolicyDraft(ctx context.Context, policyId string, params
 // SetPolicyMaintainersWithBody performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request,
 // with any type of body and a specified content type.
 //
-// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) SetPolicyMaintainersWithBody(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetPolicyMaintainersRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
@@ -1763,7 +1971,7 @@ func (c *Client) SetPolicyMaintainersWithBody(ctx context.Context, policyId stri
 // SetPolicyMaintainers performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) SetPolicyMaintainers(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, body SetPolicyMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetPolicyMaintainersRequest(c.Server, policyId, params, body)
 	if err != nil {
@@ -1794,7 +2002,7 @@ func (c *Client) ListPolicyRevisions(ctx context.Context, policyId string, param
 // PublishPolicyRevisionWithBody performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request,
 // with any type of body and a specified content type.
 //
-// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) PublishPolicyRevisionWithBody(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPublishPolicyRevisionRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
@@ -1810,9 +2018,41 @@ func (c *Client) PublishPolicyRevisionWithBody(ctx context.Context, policyId str
 // PublishPolicyRevision performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 func (c *Client) PublishPolicyRevision(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, body PublishPolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPublishPolicyRevisionRequest(c.Server, policyId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPolicySourceWithBody performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+func (c *Client) SetPolicySourceWithBody(ctx context.Context, policyId string, params *SetPolicySourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicySourceRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPolicySource performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+func (c *Client) SetPolicySource(ctx context.Context, policyId string, params *SetPolicySourceParams, body SetPolicySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicySourceRequest(c.Server, policyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1890,7 +2130,7 @@ func (c *Client) GetManagedPolicyRun(ctx context.Context, runId string, reqEdito
 
 // GetManagedRunReport performs a GET /api/v1alpha1/runs/{runId}/report (the `GetManagedRunReport` operationId) request.
 //
-// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 func (c *Client) GetManagedRunReport(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetManagedRunReportRequest(c.Server, runId)
 	if err != nil {
@@ -1936,6 +2176,21 @@ func (c *Client) GetManagedRunSubmission(ctx context.Context, runId string, subm
 // ListSceneModels performs a GET /api/v1alpha1/scenes (the `ListSceneModels` operationId) request.
 func (c *Client) ListSceneModels(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListSceneModelsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteScene performs a DELETE /api/v1alpha1/scenes/{key} (the `DeleteScene` operationId) request.
+//
+// Soft delete a Scene; its policies and Runs become invisible to management reads.
+func (c *Client) DeleteScene(ctx context.Context, key string, params *DeleteSceneParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSceneRequest(c.Server, key, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2089,7 +2344,7 @@ func (c *Client) ListPolicies(ctx context.Context, key string, reqEditors ...Req
 // CreatePolicyWithBody performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request,
 // with any type of body and a specified content type.
 //
-// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 func (c *Client) CreatePolicyWithBody(ctx context.Context, key string, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreatePolicyRequestWithBody(c.Server, key, params, contentType, body)
 	if err != nil {
@@ -2105,7 +2360,7 @@ func (c *Client) CreatePolicyWithBody(ctx context.Context, key string, params *C
 // CreatePolicy performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 func (c *Client) CreatePolicy(ctx context.Context, key string, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreatePolicyRequest(c.Server, key, params, body)
 	if err != nil {
@@ -2140,6 +2395,21 @@ func (c *Client) InitializeSceneWithBody(ctx context.Context, key string, params
 // Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
 func (c *Client) InitializeScene(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInitializeSceneRequest(c.Server, key, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkspaces performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
+//
+// Lists registered workspaces and all projects associated with each workspace.
+func (c *Client) ListWorkspaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspacesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -2253,7 +2523,7 @@ func (c *Client) GetPolicyRun(ctx context.Context, runId string, reqEditors ...R
 
 // GetRunPolicyRevision performs a GET /runtime/v1alpha1/runs/{runId}/policy-revision (the `GetRunPolicyRevision` operationId) request.
 //
-// Read this Run's frozen immutable Revision in the default project.
+// Read this Run's frozen Spec content in the default project.
 func (c *Client) GetRunPolicyRevision(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRunPolicyRevisionRequest(c.Server, runId)
 	if err != nil {
@@ -2268,7 +2538,7 @@ func (c *Client) GetRunPolicyRevision(ctx context.Context, runId string, reqEdit
 
 // GetRunReport performs a GET /runtime/v1alpha1/runs/{runId}/report (the `GetRunReport` operationId) request.
 //
-// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 func (c *Client) GetRunReport(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRunReportRequest(c.Server, runId)
 	if err != nil {
@@ -2576,6 +2846,66 @@ func NewGetPolicyRequest(server string, policyId string) (*http.Request, error) 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRenamePolicyRequest calls the generic RenamePolicy builder with application/json body
+func NewRenamePolicyRequest(server string, policyId string, params *RenamePolicyParams, body RenamePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenamePolicyRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewRenamePolicyRequestWithBody constructs an http.Request for the RenamePolicy method, with any body, and a specified content type
+func NewRenamePolicyRequestWithBody(server string, policyId string, params *RenamePolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policyId", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
 	}
 
 	return req, nil
@@ -3006,6 +3336,66 @@ func NewPublishPolicyRevisionRequestWithBody(server string, policyId string, par
 	return req, nil
 }
 
+// NewSetPolicySourceRequest calls the generic SetPolicySource builder with application/json body
+func NewSetPolicySourceRequest(server string, policyId string, params *SetPolicySourceParams, body SetPolicySourceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPolicySourceRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewSetPolicySourceRequestWithBody constructs an http.Request for the SetPolicySource method, with any body, and a specified content type
+func NewSetPolicySourceRequestWithBody(server string, policyId string, params *SetPolicySourceParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policyId", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/policies/%s/source", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewArchivePolicyRequest constructs an http.Request for the ArchivePolicy method
 func NewArchivePolicyRequest(server string, policyId string, params *ArchivePolicyParams) (*http.Request, error) {
 	var err error
@@ -3174,6 +3564,18 @@ func NewListManagedPolicyRunsRequest(server string, params *ListManagedPolicyRun
 
 		}
 
+		if params.Result != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "result", *params.Result, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.SceneKey != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sceneKey", *params.SceneKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -3186,9 +3588,45 @@ func NewListManagedPolicyRunsRequest(server string, params *ListManagedPolicyRun
 
 		}
 
+		if params.CreatedBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "createdBy", *params.CreatedBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.BusinessId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "businessId", *params.BusinessId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReferenceKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "referenceKind", *params.ReferenceKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReferenceId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "referenceId", *params.ReferenceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3440,6 +3878,53 @@ func NewListSceneModelsRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteSceneRequest constructs an http.Request for the DeleteScene method
+func NewDeleteSceneRequest(server string, key string, params *DeleteSceneParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/scenes/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Guardrail-CSRF", params.XGuardrailCSRF, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Guardrail-CSRF", headerParam0)
+
 	}
 
 	return req, nil
@@ -3979,6 +4464,33 @@ func NewInitializeSceneRequestWithBody(server string, key string, params *Initia
 	return req, nil
 }
 
+// NewListWorkspacesRequest constructs an http.Request for the ListWorkspaces method
+func NewListWorkspacesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1alpha1/workspaces")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetLivenessRequest constructs an http.Request for the GetLiveness method
 func NewGetLivenessRequest(server string) (*http.Request, error) {
 	var err error
@@ -4100,6 +4612,18 @@ func NewListPolicyRunsRequest(server string, params *ListPolicyRunsParams) (*htt
 
 		}
 
+		if params.Result != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "result", *params.Result, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.SceneKey != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sceneKey", *params.SceneKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -4112,9 +4636,45 @@ func NewListPolicyRunsRequest(server string, params *ListPolicyRunsParams) (*htt
 
 		}
 
+		if params.CreatedBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "createdBy", *params.CreatedBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.BusinessId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "businessId", *params.BusinessId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReferenceKind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "referenceKind", *params.ReferenceKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReferenceId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "referenceId", *params.ReferenceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -4527,10 +5087,24 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	GetPolicyWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*GetPolicyResponse, error)
 
+	// RenamePolicyWithBodyWithResponse performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RenamePolicyWithBodyWithResponse(ctx context.Context, policyId string, params *RenamePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenamePolicyResponse, error)
+
+	// RenamePolicyWithResponse performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+	RenamePolicyWithResponse(ctx context.Context, policyId string, params *RenamePolicyParams, body RenamePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*RenamePolicyResponse, error)
+
 	// ActivatePolicyRevisionWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ActivatePolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ActivatePolicyRevisionResponse, error)
@@ -4538,7 +5112,7 @@ type ClientWithResponsesInterface interface {
 	// ActivatePolicyRevisionWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 	ActivatePolicyRevisionWithResponse(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*ActivatePolicyRevisionResponse, error)
 
 	// GetPolicyDraftWithResponse performs a GET /api/v1alpha1/policies/{policyId}/draft (the `GetPolicyDraft` operationId) request.
@@ -4551,7 +5125,7 @@ type ClientWithResponsesInterface interface {
 	// SavePolicyDraftWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	SavePolicyDraftWithBodyWithResponse(ctx context.Context, policyId string, params *SavePolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SavePolicyDraftResponse, error)
@@ -4559,13 +5133,13 @@ type ClientWithResponsesInterface interface {
 	// SavePolicyDraftWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 	SavePolicyDraftWithResponse(ctx context.Context, policyId string, params *SavePolicyDraftParams, body SavePolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*SavePolicyDraftResponse, error)
 
 	// PublishPolicyDraftWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	PublishPolicyDraftWithBodyWithResponse(ctx context.Context, policyId string, params *PublishPolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishPolicyDraftResponse, error)
@@ -4573,13 +5147,13 @@ type ClientWithResponsesInterface interface {
 	// PublishPolicyDraftWithResponse performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyDraftWithResponse(ctx context.Context, policyId string, params *PublishPolicyDraftParams, body PublishPolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishPolicyDraftResponse, error)
 
 	// SetPolicyMaintainersWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+	// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	SetPolicyMaintainersWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyMaintainersResponse, error)
@@ -4587,7 +5161,7 @@ type ClientWithResponsesInterface interface {
 	// SetPolicyMaintainersWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+	// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 	SetPolicyMaintainersWithResponse(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, body SetPolicyMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyMaintainersResponse, error)
 
 	// ListPolicyRevisionsWithResponse performs a GET /api/v1alpha1/policies/{policyId}/revisions (the `ListPolicyRevisions` operationId) request.
@@ -4600,7 +5174,7 @@ type ClientWithResponsesInterface interface {
 	// PublishPolicyRevisionWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	PublishPolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishPolicyRevisionResponse, error)
@@ -4608,8 +5182,22 @@ type ClientWithResponsesInterface interface {
 	// PublishPolicyRevisionWithResponse performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+	// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 	PublishPolicyRevisionWithResponse(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, body PublishPolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishPolicyRevisionResponse, error)
+
+	// SetPolicySourceWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetPolicySourceWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicySourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicySourceResponse, error)
+
+	// SetPolicySourceWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+	SetPolicySourceWithResponse(ctx context.Context, policyId string, params *SetPolicySourceParams, body SetPolicySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicySourceResponse, error)
 
 	// ArchivePolicyWithResponse performs a POST /api/v1alpha1/policies/{policyId}:archive (the `ArchivePolicy` operationId) request.
 	//
@@ -4638,7 +5226,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetManagedRunReportWithResponse performs a GET /api/v1alpha1/runs/{runId}/report (the `GetManagedRunReport` operationId) request.
 	//
-	// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+	// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetManagedRunReportWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetManagedRunReportResponse, error)
@@ -4661,6 +5249,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListSceneModelsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSceneModelsResponse, error)
+
+	// DeleteSceneWithResponse performs a DELETE /api/v1alpha1/scenes/{key} (the `DeleteScene` operationId) request.
+	//
+	// Soft delete a Scene; its policies and Runs become invisible to management reads.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteSceneWithResponse(ctx context.Context, key string, params *DeleteSceneParams, reqEditors ...RequestEditorFn) (*DeleteSceneResponse, error)
 
 	// GetSceneModelWithResponse performs a GET /api/v1alpha1/scenes/{key} (the `GetSceneModel` operationId) request.
 	//
@@ -4719,7 +5314,7 @@ type ClientWithResponsesInterface interface {
 	// CreatePolicyWithBodyWithResponse performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+	// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreatePolicyWithBodyWithResponse(ctx context.Context, key string, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePolicyResponse, error)
@@ -4727,7 +5322,7 @@ type ClientWithResponsesInterface interface {
 	// CreatePolicyWithResponse performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+	// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 	CreatePolicyWithResponse(ctx context.Context, key string, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePolicyResponse, error)
 
 	// InitializeSceneWithBodyWithResponse performs a POST /api/v1alpha1/scenes/{key}:initialize (the `InitializeScene` operationId) request,
@@ -4743,6 +5338,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Atomically create Scene, default Policy, Revision 1 and activation. Retry with the same Idempotency-Key.
 	InitializeSceneWithResponse(ctx context.Context, key string, params *InitializeSceneParams, body InitializeSceneJSONRequestBody, reqEditors ...RequestEditorFn) (*InitializeSceneResponse, error)
+
+	// ListWorkspacesWithResponse performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
+	//
+	// Lists registered workspaces and all projects associated with each workspace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWorkspacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkspacesResponse, error)
 
 	// GetLivenessWithResponse performs a GET /livez (the `GetLiveness` operationId) request.
 	//
@@ -4789,14 +5391,14 @@ type ClientWithResponsesInterface interface {
 
 	// GetRunPolicyRevisionWithResponse performs a GET /runtime/v1alpha1/runs/{runId}/policy-revision (the `GetRunPolicyRevision` operationId) request.
 	//
-	// Read this Run's frozen immutable Revision in the default project.
+	// Read this Run's frozen Spec content in the default project.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetRunPolicyRevisionWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetRunPolicyRevisionResponse, error)
 
 	// GetRunReportWithResponse performs a GET /runtime/v1alpha1/runs/{runId}/report (the `GetRunReport` operationId) request.
 	//
-	// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+	// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetRunReportWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetRunReportResponse, error)
@@ -5058,6 +5660,68 @@ func (r GetPolicyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RenamePolicyResponse200Headers the declared response headers of an HTTP 200 response for RenamePolicy
+type RenamePolicyResponse200Headers struct {
+	XTraceID string
+}
+
+// RenamePolicyResponseDefaultHeaders the declared response headers of an HTTP default response for RenamePolicy
+type RenamePolicyResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type RenamePolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Policy
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RenamePolicyResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *RenamePolicyResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenamePolicyResponse) GetJSON200() *Policy {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RenamePolicyResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RenamePolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenamePolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenamePolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenamePolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5492,6 +6156,68 @@ func (r PublishPolicyRevisionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PublishPolicyRevisionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetPolicySourceResponse200Headers the declared response headers of an HTTP 200 response for SetPolicySource
+type SetPolicySourceResponse200Headers struct {
+	XTraceID string
+}
+
+// SetPolicySourceResponseDefaultHeaders the declared response headers of an HTTP default response for SetPolicySource
+type SetPolicySourceResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type SetPolicySourceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Policy
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetPolicySourceResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *SetPolicySourceResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetPolicySourceResponse) GetJSON200() *Policy {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SetPolicySourceResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetPolicySourceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPolicySourceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPolicySourceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPolicySourceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6056,6 +6782,61 @@ func (r ListSceneModelsResponse) ContentType() string {
 	return ""
 }
 
+// DeleteSceneResponse204Headers the declared response headers of an HTTP 204 response for DeleteScene
+type DeleteSceneResponse204Headers struct {
+	XTraceID string
+}
+
+// DeleteSceneResponseDefaultHeaders the declared response headers of an HTTP default response for DeleteScene
+type DeleteSceneResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type DeleteSceneResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteSceneResponse204Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *DeleteSceneResponseDefaultHeaders
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DeleteSceneResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSceneResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSceneResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSceneResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSceneResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetSceneModelResponse200Headers the declared response headers of an HTTP 200 response for GetSceneModel
 type GetSceneModelResponse200Headers struct {
 	XTraceID string
@@ -6601,6 +7382,82 @@ func (r InitializeSceneResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r InitializeSceneResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListWorkspacesResponse200Headers the declared response headers of an HTTP 200 response for ListWorkspaces
+type ListWorkspacesResponse200Headers struct {
+	XTraceID string
+}
+
+// ListWorkspacesResponseDefaultHeaders the declared response headers of an HTTP default response for ListWorkspaces
+type ListWorkspacesResponseDefaultHeaders struct {
+	XTraceID string
+}
+
+type ListWorkspacesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]struct {
+		DisplayName string `json:"displayName"`
+		Projects    []struct {
+			DisplayName string `json:"displayName"`
+			ProjectId   string `json:"projectId"`
+		} `json:"projects"`
+		WorkspaceId string `json:"workspaceId"`
+	}
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *SpecError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListWorkspacesResponse200Headers
+	// HeadersDefault the parsed response headers for an HTTP default response
+	HeadersDefault *ListWorkspacesResponseDefaultHeaders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkspacesResponse) GetJSON200() *[]struct {
+	DisplayName string `json:"displayName"`
+	Projects    []struct {
+		DisplayName string `json:"displayName"`
+		ProjectId   string `json:"projectId"`
+	} `json:"projects"`
+	WorkspaceId string `json:"workspaceId"`
+} {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListWorkspacesResponse) GetJSONDefault() *SpecError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkspacesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkspacesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkspacesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkspacesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7335,10 +8192,36 @@ func (c *ClientWithResponses) GetPolicyWithResponse(ctx context.Context, policyI
 	return ParseGetPolicyResponse(rsp)
 }
 
+// RenamePolicyWithBodyWithResponse performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RenamePolicyWithBodyWithResponse(ctx context.Context, policyId string, params *RenamePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenamePolicyResponse, error) {
+	rsp, err := c.RenamePolicyWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenamePolicyResponse(rsp)
+}
+
+// RenamePolicyWithResponse performs a PATCH /api/v1alpha1/policies/{policyId} (the `RenamePolicy` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Change only the Policy display name. Published revisions and immutable identifiers are unchanged.
+func (c *ClientWithResponses) RenamePolicyWithResponse(ctx context.Context, policyId string, params *RenamePolicyParams, body RenamePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*RenamePolicyResponse, error) {
+	rsp, err := c.RenamePolicy(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenamePolicyResponse(rsp)
+}
+
 // ActivatePolicyRevisionWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request,
 // with any type of body and a specified content type.
 //
-// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) ActivatePolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ActivatePolicyRevisionResponse, error) {
@@ -7352,7 +8235,7 @@ func (c *ClientWithResponses) ActivatePolicyRevisionWithBodyWithResponse(ctx con
 // ActivatePolicyRevisionWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/active-revision (the `ActivatePolicyRevision` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Select this Policy's active immutable Revision. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Select this Policy's active immutable Revision. Trusted-operator mode requires Policy or ancestor administration.
 func (c *ClientWithResponses) ActivatePolicyRevisionWithResponse(ctx context.Context, policyId string, params *ActivatePolicyRevisionParams, body ActivatePolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*ActivatePolicyRevisionResponse, error) {
 	rsp, err := c.ActivatePolicyRevision(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
@@ -7377,7 +8260,7 @@ func (c *ClientWithResponses) GetPolicyDraftWithResponse(ctx context.Context, po
 // SavePolicyDraftWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request,
 // with any type of body and a specified content type.
 //
-// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) SavePolicyDraftWithBodyWithResponse(ctx context.Context, policyId string, params *SavePolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SavePolicyDraftResponse, error) {
@@ -7391,7 +8274,7 @@ func (c *ClientWithResponses) SavePolicyDraftWithBodyWithResponse(ctx context.Co
 // SavePolicyDraftWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/draft (the `SavePolicyDraft` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Save this Spec Draft. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Save this Spec Draft. Trusted-operator mode requires Policy or ancestor administration.
 func (c *ClientWithResponses) SavePolicyDraftWithResponse(ctx context.Context, policyId string, params *SavePolicyDraftParams, body SavePolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*SavePolicyDraftResponse, error) {
 	rsp, err := c.SavePolicyDraft(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
@@ -7403,7 +8286,7 @@ func (c *ClientWithResponses) SavePolicyDraftWithResponse(ctx context.Context, p
 // PublishPolicyDraftWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request,
 // with any type of body and a specified content type.
 //
-// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) PublishPolicyDraftWithBodyWithResponse(ctx context.Context, policyId string, params *PublishPolicyDraftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishPolicyDraftResponse, error) {
@@ -7417,7 +8300,7 @@ func (c *ClientWithResponses) PublishPolicyDraftWithBodyWithResponse(ctx context
 // PublishPolicyDraftWithResponse performs a POST /api/v1alpha1/policies/{policyId}/draft:publish (the `PublishPolicyDraft` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish only the exact Draft YAML reviewed by the caller. The required yaml must match the stored Draft under its lock; otherwise return RESOURCE_STATE_CONFLICT. Retry the same Idempotency-Key with the same yaml. Trusted-operator mode requires Policy or ancestor administration.
 func (c *ClientWithResponses) PublishPolicyDraftWithResponse(ctx context.Context, policyId string, params *PublishPolicyDraftParams, body PublishPolicyDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishPolicyDraftResponse, error) {
 	rsp, err := c.PublishPolicyDraft(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
@@ -7429,7 +8312,7 @@ func (c *ClientWithResponses) PublishPolicyDraftWithResponse(ctx context.Context
 // SetPolicyMaintainersWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request,
 // with any type of body and a specified content type.
 //
-// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) SetPolicyMaintainersWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyMaintainersResponse, error) {
@@ -7443,7 +8326,7 @@ func (c *ClientWithResponses) SetPolicyMaintainersWithBodyWithResponse(ctx conte
 // SetPolicyMaintainersWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/maintainers (the `SetPolicyMaintainers` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Replace this Spec maintainer list; empty lists are rejected. Enterprise trusted-operator mode requires a current maintainer.
+// Replace this Spec maintainer list; empty lists are rejected. Trusted-operator mode requires Policy or ancestor administration.
 func (c *ClientWithResponses) SetPolicyMaintainersWithResponse(ctx context.Context, policyId string, params *SetPolicyMaintainersParams, body SetPolicyMaintainersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyMaintainersResponse, error) {
 	rsp, err := c.SetPolicyMaintainers(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
@@ -7468,7 +8351,7 @@ func (c *ClientWithResponses) ListPolicyRevisionsWithResponse(ctx context.Contex
 // PublishPolicyRevisionWithBodyWithResponse performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request,
 // with any type of body and a specified content type.
 //
-// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) PublishPolicyRevisionWithBodyWithResponse(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishPolicyRevisionResponse, error) {
@@ -7482,13 +8365,39 @@ func (c *ClientWithResponses) PublishPolicyRevisionWithBodyWithResponse(ctx cont
 // PublishPolicyRevisionWithResponse performs a POST /api/v1alpha1/policies/{policyId}/revisions (the `PublishPolicyRevision` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Enterprise trusted-operator mode requires a maintainer of this Spec.
+// Publish an immutable Revision from the supplied YAML under this Policy. Retry the same Idempotency-Key with the same content. Trusted-operator mode requires Policy or ancestor administration.
 func (c *ClientWithResponses) PublishPolicyRevisionWithResponse(ctx context.Context, policyId string, params *PublishPolicyRevisionParams, body PublishPolicyRevisionJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishPolicyRevisionResponse, error) {
 	rsp, err := c.PublishPolicyRevision(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParsePublishPolicyRevisionResponse(rsp)
+}
+
+// SetPolicySourceWithBodyWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request,
+// with any type of body and a specified content type.
+//
+// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetPolicySourceWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicySourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicySourceResponse, error) {
+	rsp, err := c.SetPolicySourceWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicySourceResponse(rsp)
+}
+
+// SetPolicySourceWithResponse performs a PUT /api/v1alpha1/policies/{policyId}/source (the `SetPolicySource` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Replace the two caller-supplied, opaque Policy source fields. Omitted or null fields clear their stored values. No source interpretation or uniqueness check is applied.
+func (c *ClientWithResponses) SetPolicySourceWithResponse(ctx context.Context, policyId string, params *SetPolicySourceParams, body SetPolicySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicySourceResponse, error) {
+	rsp, err := c.SetPolicySource(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicySourceResponse(rsp)
 }
 
 // ArchivePolicyWithResponse performs a POST /api/v1alpha1/policies/{policyId}:archive (the `ArchivePolicy` operationId) request.
@@ -7548,7 +8457,7 @@ func (c *ClientWithResponses) GetManagedPolicyRunWithResponse(ctx context.Contex
 
 // GetManagedRunReportWithResponse performs a GET /api/v1alpha1/runs/{runId}/report (the `GetManagedRunReport` operationId) request.
 //
-// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetManagedRunReportWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetManagedRunReportResponse, error) {
@@ -7594,6 +8503,19 @@ func (c *ClientWithResponses) ListSceneModelsWithResponse(ctx context.Context, r
 		return nil, err
 	}
 	return ParseListSceneModelsResponse(rsp)
+}
+
+// DeleteSceneWithResponse performs a DELETE /api/v1alpha1/scenes/{key} (the `DeleteScene` operationId) request.
+//
+// Soft delete a Scene; its policies and Runs become invisible to management reads.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteSceneWithResponse(ctx context.Context, key string, params *DeleteSceneParams, reqEditors ...RequestEditorFn) (*DeleteSceneResponse, error) {
+	rsp, err := c.DeleteScene(ctx, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSceneResponse(rsp)
 }
 
 // GetSceneModelWithResponse performs a GET /api/v1alpha1/scenes/{key} (the `GetSceneModel` operationId) request.
@@ -7713,7 +8635,7 @@ func (c *ClientWithResponses) ListPoliciesWithResponse(ctx context.Context, key 
 // CreatePolicyWithBodyWithResponse performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request,
 // with any type of body and a specified content type.
 //
-// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreatePolicyWithBodyWithResponse(ctx context.Context, key string, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePolicyResponse, error) {
@@ -7727,7 +8649,7 @@ func (c *ClientWithResponses) CreatePolicyWithBodyWithResponse(ctx context.Conte
 // CreatePolicyWithResponse performs a POST /api/v1alpha1/scenes/{key}/policies (the `CreatePolicy` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// New Policies require specKey. Only exact retries of pre-upgrade creation records may omit it. It is unique within the Project and Scene, immutable, and must equal YAML metadata.name in every Revision. name is a display label and need not be unique. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
+// Create a Policy with a stable generated ID. YAML metadata.name is a label that may repeat or change between Revisions. Optional resource is bound atomically; an existing resource binding causes a conflict without creating another Policy.
 func (c *ClientWithResponses) CreatePolicyWithResponse(ctx context.Context, key string, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePolicyResponse, error) {
 	rsp, err := c.CreatePolicy(ctx, key, params, body, reqEditors...)
 	if err != nil {
@@ -7760,6 +8682,19 @@ func (c *ClientWithResponses) InitializeSceneWithResponse(ctx context.Context, k
 		return nil, err
 	}
 	return ParseInitializeSceneResponse(rsp)
+}
+
+// ListWorkspacesWithResponse performs a GET /api/v1alpha1/workspaces (the `ListWorkspaces` operationId) request.
+//
+// Lists registered workspaces and all projects associated with each workspace.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWorkspacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkspacesResponse, error) {
+	rsp, err := c.ListWorkspaces(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkspacesResponse(rsp)
 }
 
 // GetLivenessWithResponse performs a GET /livez (the `GetLiveness` operationId) request.
@@ -7849,7 +8784,7 @@ func (c *ClientWithResponses) GetPolicyRunWithResponse(ctx context.Context, runI
 
 // GetRunPolicyRevisionWithResponse performs a GET /runtime/v1alpha1/runs/{runId}/policy-revision (the `GetRunPolicyRevision` operationId) request.
 //
-// Read this Run's frozen immutable Revision in the default project.
+// Read this Run's frozen Spec content in the default project.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetRunPolicyRevisionWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetRunPolicyRevisionResponse, error) {
@@ -7862,7 +8797,7 @@ func (c *ClientWithResponses) GetRunPolicyRevisionWithResponse(ctx context.Conte
 
 // GetRunReportWithResponse performs a GET /runtime/v1alpha1/runs/{runId}/report (the `GetRunReport` operationId) request.
 //
-// Structured diagnostic export with frozen Revision metadata, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
+// Structured diagnostic export with Revision identity, content fingerprints and up to 20 submission summaries captured at the initial Run read. Raw YAML, changeSet and free-text evidence are omitted. generatedAt is a diagnostic observation time.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetRunReportWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*GetRunReportResponse, error) {
@@ -8119,6 +9054,62 @@ func ParseGetPolicyResponse(rsp *http.Response) (*GetPolicyResponse, error) {
 		response.Headers200 = &headers
 	case true:
 		var headers GetPolicyResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRenamePolicyResponse parses an HTTP response from a RenamePolicyWithResponse call
+func ParseRenamePolicyResponse(rsp *http.Response) (*RenamePolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenamePolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Policy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RenamePolicyResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers RenamePolicyResponseDefaultHeaders
 		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
@@ -8511,6 +9502,62 @@ func ParsePublishPolicyRevisionResponse(rsp *http.Response) (*PublishPolicyRevis
 		response.Headers201 = &headers
 	case true:
 		var headers PublishPolicyRevisionResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetPolicySourceResponse parses an HTTP response from a SetPolicySourceWithResponse call
+func ParseSetPolicySourceResponse(rsp *http.Response) (*SetPolicySourceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPolicySourceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Policy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SetPolicySourceResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers SetPolicySourceResponseDefaultHeaders
 		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
@@ -9028,6 +10075,58 @@ func ParseListSceneModelsResponse(rsp *http.Response) (*ListSceneModelsResponse,
 	return response, nil
 }
 
+// ParseDeleteSceneResponse parses an HTTP response from a DeleteSceneWithResponse call
+func ParseDeleteSceneResponse(rsp *http.Response) (*DeleteSceneResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSceneResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers DeleteSceneResponse204Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers204 = &headers
+	case true:
+		var headers DeleteSceneResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetSceneModelResponse parses an HTTP response from a GetSceneModelWithResponse call
 func ParseGetSceneModelResponse(rsp *http.Response) (*GetSceneModelResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -9515,6 +10614,69 @@ func ParseInitializeSceneResponse(rsp *http.Response) (*InitializeSceneResponse,
 		response.Headers201 = &headers
 	case true:
 		var headers InitializeSceneResponseDefaultHeaders
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.HeadersDefault = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListWorkspacesResponse parses an HTTP response from a ListWorkspacesWithResponse call
+func ParseListWorkspacesResponse(rsp *http.Response) (*ListWorkspacesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkspacesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []struct {
+			DisplayName string `json:"displayName"`
+			Projects    []struct {
+				DisplayName string `json:"displayName"`
+				ProjectId   string `json:"projectId"`
+			} `json:"projects"`
+			WorkspaceId string `json:"workspaceId"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest SpecError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListWorkspacesResponse200Headers
+		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case true:
+		var headers ListWorkspacesResponseDefaultHeaders
 		if values := rsp.Header.Values("X-Trace-ID"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-ID", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
@@ -10159,6 +11321,9 @@ type ServerInterface interface {
 	// (GET /api/v1alpha1/policies/{policyId})
 	GetPolicy(w http.ResponseWriter, r *http.Request, policyId string)
 
+	// (PATCH /api/v1alpha1/policies/{policyId})
+	RenamePolicy(w http.ResponseWriter, r *http.Request, policyId string, params RenamePolicyParams)
+
 	// (PUT /api/v1alpha1/policies/{policyId}/active-revision)
 	ActivatePolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params ActivatePolicyRevisionParams)
 
@@ -10179,6 +11344,9 @@ type ServerInterface interface {
 
 	// (POST /api/v1alpha1/policies/{policyId}/revisions)
 	PublishPolicyRevision(w http.ResponseWriter, r *http.Request, policyId string, params PublishPolicyRevisionParams)
+
+	// (PUT /api/v1alpha1/policies/{policyId}/source)
+	SetPolicySource(w http.ResponseWriter, r *http.Request, policyId string, params SetPolicySourceParams)
 
 	// (POST /api/v1alpha1/policies/{policyId}:archive)
 	ArchivePolicy(w http.ResponseWriter, r *http.Request, policyId string, params ArchivePolicyParams)
@@ -10207,6 +11375,9 @@ type ServerInterface interface {
 	// (GET /api/v1alpha1/scenes)
 	ListSceneModels(w http.ResponseWriter, r *http.Request)
 
+	// (DELETE /api/v1alpha1/scenes/{key})
+	DeleteScene(w http.ResponseWriter, r *http.Request, key string, params DeleteSceneParams)
+
 	// (GET /api/v1alpha1/scenes/{key})
 	GetSceneModel(w http.ResponseWriter, r *http.Request, key string)
 
@@ -10233,6 +11404,9 @@ type ServerInterface interface {
 
 	// (POST /api/v1alpha1/scenes/{key}:initialize)
 	InitializeScene(w http.ResponseWriter, r *http.Request, key string, params InitializeSceneParams)
+
+	// (GET /api/v1alpha1/workspaces)
+	ListWorkspaces(w http.ResponseWriter, r *http.Request)
 
 	// (GET /livez)
 	GetLiveness(w http.ResponseWriter, r *http.Request)
@@ -10459,6 +11633,60 @@ func (siw *ServerInterfaceWrapper) GetPolicy(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPolicy(w, r, policyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenamePolicy operation middleware
+func (siw *ServerInterfaceWrapper) RenamePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "policyId" -------------
+	var policyId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "policyId", r.PathValue("policyId"), &policyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "policyId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RenamePolicyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF RenamePolicyParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenamePolicy(w, r, policyId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10865,6 +12093,60 @@ func (siw *ServerInterfaceWrapper) PublishPolicyRevision(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// SetPolicySource operation middleware
+func (siw *ServerInterfaceWrapper) SetPolicySource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "policyId" -------------
+	var policyId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "policyId", r.PathValue("policyId"), &policyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "policyId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetPolicySourceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF SetPolicySourceParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetPolicySource(w, r, policyId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ArchivePolicy operation middleware
 func (siw *ServerInterfaceWrapper) ArchivePolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -11021,6 +12303,19 @@ func (siw *ServerInterfaceWrapper) ListManagedPolicyRuns(w http.ResponseWriter, 
 		return
 	}
 
+	// ------------- Optional query parameter "result" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "result", r.URL.Query(), &params.Result, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sceneKey" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sceneKey", r.URL.Query(), &params.SceneKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -11034,6 +12329,19 @@ func (siw *ServerInterfaceWrapper) ListManagedPolicyRuns(w http.ResponseWriter, 
 		return
 	}
 
+	// ------------- Optional query parameter "createdBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "createdBy", r.URL.Query(), &params.CreatedBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "createdBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "createdBy", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "businessId" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "businessId", r.URL.Query(), &params.BusinessId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -11043,6 +12351,32 @@ func (siw *ServerInterfaceWrapper) ListManagedPolicyRuns(w http.ResponseWriter, 
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "businessId"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "businessId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "referenceKind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "referenceKind", r.URL.Query(), &params.ReferenceKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "referenceKind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "referenceKind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "referenceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "referenceId", r.URL.Query(), &params.ReferenceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "referenceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "referenceId", Err: err})
 		}
 		return
 	}
@@ -11231,6 +12565,60 @@ func (siw *ServerInterfaceWrapper) ListSceneModels(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListSceneModels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteScene operation middleware
+func (siw *ServerInterfaceWrapper) DeleteScene(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteSceneParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Guardrail-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Guardrail-CSRF")]; found {
+		var XGuardrailCSRF DeleteSceneParamsXGuardrailCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Guardrail-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Guardrail-CSRF", valueList[0], &XGuardrailCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Guardrail-CSRF", Err: err})
+			return
+		}
+
+		params.XGuardrailCSRF = XGuardrailCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Guardrail-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Guardrail-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteScene(w, r, key, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11753,6 +13141,20 @@ func (siw *ServerInterfaceWrapper) InitializeScene(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkspaces operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkspaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLiveness operation middleware
 func (siw *ServerInterfaceWrapper) GetLiveness(w http.ResponseWriter, r *http.Request) {
 
@@ -11817,6 +13219,19 @@ func (siw *ServerInterfaceWrapper) ListPolicyRuns(w http.ResponseWriter, r *http
 		return
 	}
 
+	// ------------- Optional query parameter "result" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "result", r.URL.Query(), &params.Result, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sceneKey" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sceneKey", r.URL.Query(), &params.SceneKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -11830,6 +13245,19 @@ func (siw *ServerInterfaceWrapper) ListPolicyRuns(w http.ResponseWriter, r *http
 		return
 	}
 
+	// ------------- Optional query parameter "createdBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "createdBy", r.URL.Query(), &params.CreatedBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "createdBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "createdBy", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "businessId" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "businessId", r.URL.Query(), &params.BusinessId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -11839,6 +13267,32 @@ func (siw *ServerInterfaceWrapper) ListPolicyRuns(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "businessId"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "businessId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "referenceKind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "referenceKind", r.URL.Query(), &params.ReferenceKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "referenceKind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "referenceKind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "referenceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "referenceId", r.URL.Query(), &params.ReferenceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "referenceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "referenceId", Err: err})
 		}
 		return
 	}
@@ -12261,6 +13715,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/workspaces", wrapper.ListWorkspaces)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/livez", wrapper.GetLiveness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/meta/version", wrapper.GetVersion)
@@ -12276,6 +13731,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/runs/{runId}/submissions", wrapper.ListManagedRunSubmissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/runs/{runId}/submissions/{submissionId}", wrapper.GetManagedRunSubmission)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/scenes", wrapper.ListSceneModels)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}", wrapper.DeleteScene)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}", wrapper.GetSceneModel)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}", wrapper.SetSceneTTL)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}/policies", wrapper.ListPolicies)
@@ -12285,6 +13741,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}", wrapper.PutBinding)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/scenes/{key}/default-policy", wrapper.SetDefaultPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}", wrapper.GetPolicy)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}", wrapper.RenamePolicy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/source", wrapper.SetPolicySource)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/maintainers", wrapper.SetPolicyMaintainers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/draft", wrapper.GetPolicyDraft)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1alpha1/policies/{policyId}/draft", wrapper.SavePolicyDraft)

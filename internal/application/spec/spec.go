@@ -14,6 +14,6 @@ var (
 // Scope is selected by server wiring, never deserialized from request fields.
 type Scope struct {
 	WorkspaceID, ProjectID, ActorID, Operator string
-	// Standalone shares Policies; enterprise retains maintainer checks.
+	// Direct access bypasses administrator grants; restricted scopes check the resource chain.
 	Unrestricted bool
 }

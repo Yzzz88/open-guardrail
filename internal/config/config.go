@@ -17,11 +17,13 @@ import (
 )
 
 type Config struct {
-	PublicURL                string   `yaml:"public_url"`
-	Listen                   string   `yaml:"listen"`
-	DataDir                  string   `yaml:"data_dir"`
-	Database                 Database `yaml:"database"`
-	TrustedOperatorNamespace string   `yaml:"trusted_operator_namespace"`
+	PublicURL string   `yaml:"public_url"`
+	Listen    string   `yaml:"listen"`
+	DataDir   string   `yaml:"data_dir"`
+	Database  Database `yaml:"database"`
+	// Retained configuration name: a nonempty value enables trusted operator mode,
+	// but is never prefixed to actor IDs.
+	TrustedOperatorNamespace string `yaml:"trusted_operator_namespace"`
 }
 
 type Database struct {

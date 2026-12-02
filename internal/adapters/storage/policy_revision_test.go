@@ -44,7 +44,8 @@ func TestSingleDraftKeepsIdentityUntilPublication(t *testing.T) {
 				t.Fatalf("draft Revision lookup: %+v %v", readDraft, err)
 			}
 			var count int
-			var number, publishedAt sql.NullInt64
+			var number sql.NullInt64
+			var publishedAt sql.NullTime
 			var canonical, digest, publishedBy sql.NullString
 			if err := store.db.QueryRowContext(ctx, "SELECT revision_number,canonical_json,digest,published_by,published_at FROM policy_revision WHERE policy_revision_id=$1", firstID).Scan(&number, &canonical, &digest, &publishedBy, &publishedAt); err != nil {
 				t.Fatal(err)
@@ -55,7 +56,7 @@ func TestSingleDraftKeepsIdentityUntilPublication(t *testing.T) {
 			if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM policy_revision WHERE policy_id=(SELECT id FROM policy WHERE policy_id=$1) AND status='DRAFT'", initialized.Policy.ID).Scan(&count); err != nil || count != 1 {
 				t.Fatalf("draft count: %d %v", count, err)
 			}
-			if _, err := store.db.ExecContext(ctx, "INSERT INTO policy_revision(policy_revision_id,policy_id,status,yaml,updated_by,updated_at) SELECT 'rev_duplicate',id,'DRAFT','','admin',1 FROM policy WHERE policy_id=$1", initialized.Policy.ID); err == nil {
+			if _, err := store.db.ExecContext(ctx, "INSERT INTO policy_revision(policy_revision_id,policy_id,status,yaml,updated_by,updated_at) SELECT 'rev_duplicate',id,'DRAFT','','admin',$1 FROM policy WHERE policy_id=$2", store.driver.storedTime(1), initialized.Policy.ID); err == nil {
 				t.Fatal("second draft accepted")
 			}
 			if _, _, err := service.PublishPolicyRevision(ctx, scope, initialized.Policy.ID, sampleSpec, "publish", true); err != nil {

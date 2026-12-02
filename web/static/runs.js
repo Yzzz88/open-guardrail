@@ -13,8 +13,13 @@
   const validBusinessID = value => !value || (new TextEncoder().encode(value).length <= 128 &&
     !boundarySpace.test(value) && !/[\x00-\x1f\x7f]/.test(value));
   function validFilters() {
-    if (validBusinessID(el("run-business-filter").value)) return true;
-    message("invalidBusinessID", "error"); return false;
+    if (!validBusinessID(el("run-business-filter").value)) {
+      message("invalidBusinessID", "error"); return false;
+    }
+    if (!validBusinessID(el("run-app-filter").value)) {
+      message("invalidApplicationID", "error"); return false;
+    }
+    return true;
   }
 
   const formatTime = value => value == null ? "—" : new Intl.DateTimeFormat(
@@ -22,6 +27,10 @@
     {dateStyle: "medium", timeStyle: "medium"},
   ).format(new Date(value * 1000));
   const text = value => value == null || value === "" ? "—" : String(value);
+  const statusText = value => {
+    const key = {OPEN: "runStatusOpen", FINISHED: "runStatusFinished", EXPIRED: "runStatusExpired"}[value];
+    return key ? t(key) : text(value);
+  };
 
   async function request(path) {
     const response = await fetch(path, {
@@ -163,7 +172,7 @@
   }
 
   function buttons() {
-    for (const id of ["reload-runs", "apply-run-filters", "previous-runs", "next-runs"]) el(id).disabled = busy;
+    for (const id of ["reload-runs", "apply-run-filters", "reset-run-filters", "previous-runs", "next-runs"]) el(id).disabled = busy;
     el("previous-runs").disabled = busy || cursors.length === 1;
     el("next-runs").disabled = busy || !nextCursor;
     el("run-surface").setAttribute("aria-busy", String(busy));
@@ -173,19 +182,24 @@
     el("run-empty").hidden = !loaded || items.length !== 0;
     el("run-table-wrap").hidden = !loaded || items.length === 0;
     el("run-pagination").hidden = !loaded || items.length === 0;
+    updateCount();
     const rows = items.map(run => {
       const row = document.createElement("tr");
-      const values = [run.id, text(run.businessId), run.sceneKey, run.policyRevisionId ? run.policyRevisionId.slice(0, 18) + "…" : "—", run.status,
-        text(run.result), text(run.decision), formatTime(run.createdAt)];
-      values.forEach((value, index) => {
+      const identity = document.createElement("td");
+      identity.append(node("span", text(run.businessId), "run-business"), node("code", run.id, "run-id-subtitle"));
+      row.append(identity);
+      const application = run.references?.find(ref => ref.kind === "app")?.id;
+      for (const [value, className] of [
+        [text(application), ""], [text(run.sceneKey), ""],
+        [statusText(run.status), "badge " + String(run.status).toLowerCase()],
+        [text(run.result), run.result ? "badge result-" + run.result.toLowerCase() : ""],
+        [text(run.createdBy), ""], [formatTime(run.createdAt), "run-created-at"],
+      ]) {
         const cell = document.createElement("td");
-        const content = document.createElement(index < 3 ? "code" : "span");
-        content.textContent = value;
-        if (index === 4) content.className = "badge " + run.status.toLowerCase();
-        cell.append(content); row.append(cell);
-      });
+        cell.append(node("span", value, className)); row.append(cell);
+      }
       const action = document.createElement("td"), button = document.createElement("button");
-      button.type = "button"; button.className = "text-button"; setText(button, "viewRun");
+      button.type = "button"; button.className = "text-button run-open"; button.setAttribute("aria-label", t("viewRunLabel").replace("{id}", run.id)); button.textContent = "›";
       button.addEventListener("click", () => {
         if (window.ConsoleUI) window.ConsoleUI.go(routePath(run.id));
         else void openRun(run.id);
@@ -197,25 +211,45 @@
     buttons();
   }
 
+  function updateCount() {
+    const scene = el("run-scene-filter").value.trim();
+    const heading = el("run-scene-heading");
+    if (scene) {
+      heading.removeAttribute("data-i18n");
+      heading.textContent = scene;
+    } else {
+      setText(heading, "allScenes");
+    }
+    el("run-count").textContent = loaded ? t("runsOnPage").replace("{count}", String(items.length)) : "";
+  }
+
   function listPath(cursor) {
     const values = ["limit=20"];
     const status = el("run-status-filter").value;
+    const result = el("run-result-filter").value;
     const scene = el("run-scene-filter").value.trim();
     if (status) values.push("status=" + encodeURIComponent(status));
+    if (result) values.push("result=" + encodeURIComponent(result));
     if (scene) values.push("sceneKey=" + encodeURIComponent(scene));
     const business = el("run-business-filter").value;
     if (business) values.push("businessId=" + encodeURIComponent(business));
+    const app = el("run-app-filter").value;
+    if (app) values.push("referenceKind=app", "referenceId=" + encodeURIComponent(app));
     if (cursor) values.push("cursor=" + encodeURIComponent(cursor));
     return "/api/v1alpha1/runs?" + values.join("&");
   }
   function routePath(id = "") {
     const values = new URLSearchParams();
     const status = el("run-status-filter").value;
+    const result = el("run-result-filter").value;
     const scene = el("run-scene-filter").value.trim();
     if (scene) values.set("sceneKey", scene);
     if (status) values.set("status", status);
+    if (result) values.set("result", result);
     const business = el("run-business-filter").value;
     if (business) values.set("businessId", business);
+    const app = el("run-app-filter").value;
+    if (app) { values.set("referenceKind", "app"); values.set("referenceId", app); }
     const query = values.toString();
     return "runs" + (id ? "/" + encodeURIComponent(id) : "") + (query ? "?" + query : "");
   }
@@ -307,6 +341,7 @@
       available = value; generation++; busy = false; loaded = false;
       items = []; nextCursor = ""; cursors = [""];
       el("run-business-filter").value = "";
+      el("run-app-filter").value = ""; el("run-result-filter").value = "";
       el("run-scene-filter").value = ""; el("run-status-filter").value = "";
       el("run-rows").replaceChildren(); clearMessage();
       showList(); renderList();
@@ -318,6 +353,7 @@
     open(id) { return openRun(id); },
     leave: leaveDetail,
     refreshLanguage() {
+      if (loaded) renderList(); else updateCount();
       document.querySelectorAll("[data-run-time]").forEach(element => {
         element.textContent = formatTime(Number(element.dataset.runTime));
       });
@@ -326,8 +362,11 @@
       const scene = params?.get("sceneKey") || "";
       const status = params?.get("status") || "";
       const business = params?.get("businessId") || "";
-      const changed = business !== el("run-business-filter").value || scene !== el("run-scene-filter").value || status !== el("run-status-filter").value;
+      const result = params?.get("result") || "";
+      const app = params?.get("referenceKind") === "app" ? params.get("referenceId") || "" : "";
+      const changed = business !== el("run-business-filter").value || scene !== el("run-scene-filter").value || status !== el("run-status-filter").value || result !== el("run-result-filter").value || app !== el("run-app-filter").value;
       el("run-business-filter").value = business;
+      el("run-app-filter").value = app; el("run-result-filter").value = result;
       el("run-scene-filter").value = scene;
       el("run-status-filter").value = status;
       if (changed) { generation++; busy = false; loaded = false; items = []; nextCursor = ""; cursors = [""]; renderList(); }
@@ -366,6 +405,12 @@
     if (!validFilters()) return;
     generation++; busy = false; cursors = [""]; nextCursor = ""; loaded = false; items = []; renderList();
     if (window.ConsoleUI) { window.ConsoleUI.go(routePath()); return; }
+    return load();
+  });
+  el("reset-run-filters").addEventListener("click", () => {
+    for (const id of ["run-business-filter", "run-app-filter", "run-scene-filter", "run-status-filter", "run-result-filter"]) el(id).value = "";
+    generation++; busy = false; cursors = [""]; nextCursor = ""; loaded = false; items = []; renderList();
+    if (window.ConsoleUI) { window.ConsoleUI.go("runs"); return; }
     return load();
   });
   el("next-runs").addEventListener("click", async () => {

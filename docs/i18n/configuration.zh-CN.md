@@ -27,7 +27,9 @@
 
 ### 无需本地管理员的 API 部署
 
-服务启动时自动准备默认 workspace/project。设置 `trusted_operator_namespace: example`，即可信任调用方通过 JSON `operator` 或 `X-Operator` 传入的身份，不做凭据验证，也不创建本地管理员。身份标识为 `example:<operator>`，新建 Spec 时成为初始维护者，后续修改按该 Spec 的维护者校验。缺失、无效、重复或冲突的身份返回 400。此模式关闭管理控制台和本地身份接口，保留 CSRF、幂等及维护者校验。
+服务启动时自动准备默认 workspace/project。设置 `trusted_operator_namespace: example`，即可信任调用方通过 JSON `operator` 或 `X-Operator` 传入的身份，不做凭据验证，也不创建本地管理员。身份标识直接使用 `operator`，新建 Spec 时成为直接管理员；后续受限写操作检查该资源及祖先资源的管理员授权。缺失、无效、重复或冲突的身份返回 400。此模式关闭管理控制台和本地身份接口，保留 CSRF、幂等及资源管理员校验。
+
+`trusted_operator_namespace` 沿用已有配置名；非空值只用于开启该模式，不会拼到身份前面。调用方应直接以稳定的操作者标识传入 `operator`。
 
 ### 结构迁移模式
 

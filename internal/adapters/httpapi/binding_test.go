@@ -103,7 +103,7 @@ func TestBindingHTTPTrustedOperatorAndEncodedResourceID(t *testing.T) {
 	}
 	defer store.Close()
 	specs := spec.New(store.Specs())
-	scope := spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "example:100001", Operator: "100001"}
+	scope := spec.Scope{WorkspaceID: "default", ProjectID: "default", ActorID: "100001", Operator: "100001"}
 	initial, _, err := specs.InitializeScene(ctx, scope, "recovery", "Recovery", "default", sampleHTTPSpec, "init")
 	if err != nil {
 		t.Fatal(err)

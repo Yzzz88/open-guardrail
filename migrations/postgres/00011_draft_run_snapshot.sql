@@ -1,10 +1,6 @@
 -- +goose Up
--- No Down: dropping frozen snapshots would invalidate existing Draft Runs.
 ALTER TABLE guardrail_run ADD COLUMN spec_yaml TEXT;
 ALTER TABLE guardrail_run ADD COLUMN spec_canonical_json TEXT;
-ALTER TABLE guardrail_run ADD COLUMN spec_updated_by TEXT;
-ALTER TABLE guardrail_run ADD COLUMN spec_updated_at BIGINT;
-ALTER TABLE guardrail_run ADD COLUMN spec_metadata_json TEXT;
 ALTER TABLE guardrail_run DROP CONSTRAINT guardrail_run_policy_revision_id_policy_id_spec_digest_fkey;
 ALTER TABLE guardrail_run ADD CONSTRAINT guardrail_run_revision_fk
  FOREIGN KEY(policy_revision_id,policy_id) REFERENCES policy_revision(id,policy_id) DEFERRABLE INITIALLY DEFERRED;
@@ -23,8 +19,6 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION guardrail_run_snapshot_freeze_fn() RETURNS trigger AS $$
 BEGIN
  IF NEW.spec_yaml IS DISTINCT FROM OLD.spec_yaml OR NEW.spec_canonical_json IS DISTINCT FROM OLD.spec_canonical_json
-  OR NEW.spec_updated_by IS DISTINCT FROM OLD.spec_updated_by OR NEW.spec_updated_at IS DISTINCT FROM OLD.spec_updated_at
-  OR NEW.spec_metadata_json IS DISTINCT FROM OLD.spec_metadata_json
  THEN RAISE EXCEPTION 'run Spec snapshot is immutable'; END IF;
  RETURN NEW;
 END;

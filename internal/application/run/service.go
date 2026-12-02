@@ -39,6 +39,7 @@ func (s *Service) WithScenePlugins(lookup func(context.Context, Scope, string) (
 
 type CreateInput struct {
 	Resources      []resource.Reference
+	References     []resource.RunReference
 	SceneKey       string
 	BusinessID     string
 	ChangeSet      json.RawMessage
@@ -81,6 +82,20 @@ func (s *Service) Create(ctx context.Context, scope Scope, input CreateInput) (P
 		}
 		encoded, _ := json.Marshal(refs)
 		requestDigest = hashString(requestDigest + "\n" + string(encoded))
+	}
+	if !resource.ValidRunReferences(input.References) {
+		return PolicyRun{}, false, "", ErrInvalid
+	}
+	refs := slices.Clone(input.References)
+	slices.SortFunc(refs, func(a, b resource.RunReference) int {
+		if n := cmp.Compare(a.Kind, b.Kind); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	if len(refs) > 0 {
+		encoded, _ := json.Marshal(refs)
+		requestDigest = hashString(requestDigest + "\nreferences:" + string(encoded))
 	}
 	var plugins ScenePlugins
 	if s.scenePlugins != nil {
@@ -127,6 +142,7 @@ func (s *Service) Create(ctx context.Context, scope Scope, input CreateInput) (P
 	run, created, err := s.repository.CreatePolicyRun(ctx, scope, PolicyRunCreateInput{
 		SceneKey: input.SceneKey, BusinessID: input.BusinessID, PolicyRevisionID: revisionID, CanSelectRevision: scope.CanSelectRevision,
 		ResourceGroups: groups, ChangeSetJSON: string(canonical), ChangeSetDigest: digest,
+		References:     refs,
 		IdempotencyKey: input.IdempotencyKey, RequestDigest: requestDigest,
 		SubmissionTokenHash: hashString(token), Now: s.now().Unix(),
 	})
@@ -152,11 +168,17 @@ func (s *Service) Get(ctx context.Context, scope Scope, id string) (PolicyRun, e
 	}
 	return s.repository.RefreshPolicyRun(ctx, scope, id, s.now().Unix())
 }
-func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, status string, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
+func (s *Service) List(ctx context.Context, scope Scope, scene, businessID, status, result, createdBy, referenceKind, referenceID string, limit int, cursorAt int64, cursorID string) ([]PolicyRunSummary, bool, error) {
 	if scope.SubmissionCredentialHash != "" {
 		return nil, false, ErrUnauthorized
 	}
-	return s.repository.ListPolicyRuns(ctx, scope, scene, businessID, status, limit, cursorAt, cursorID, s.now().Unix())
+	if (referenceKind == "") != (referenceID == "") || (referenceKind != "" && !(resource.Reference{Kind: referenceKind, ID: referenceID}).Valid()) {
+		return nil, false, ErrInvalid
+	}
+	if result != "" && result != "PASS" && result != "BLOCKED" && result != "UNKNOWN" {
+		return nil, false, ErrInvalid
+	}
+	return s.repository.ListPolicyRuns(ctx, scope, scene, businessID, status, result, createdBy, referenceKind, referenceID, limit, cursorAt, cursorID, s.now().Unix())
 }
 func hashString(value string) string {
 	sum := sha256.Sum256([]byte(value))

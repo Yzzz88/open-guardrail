@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/alibaba/open-guardrail/storage/driver"
 	_ "modernc.org/sqlite"
 )
 
@@ -20,6 +21,9 @@ func Open(dir string) (*sql.DB, error) {
 func OpenExisting(dir string) (*sql.DB, error) { return open(dir, false) }
 
 func open(dir string, create bool) (*sql.DB, error) {
+	if _, err := driver.LocalTimezone(); err != nil {
+		return nil, err
+	}
 	if create {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, errors.New("cannot create SQLite data directory")
@@ -58,6 +62,7 @@ func open(dir string, create bool) (*sql.DB, error) {
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")
+	q.Set("_timezone", "Local")
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {

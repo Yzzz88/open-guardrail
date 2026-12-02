@@ -12,7 +12,7 @@ guardrail_credentials_dir=/absolute/path/to/private/guardrail-credentials
 
 新 Run 凭据保存在这个目录。`change-set.json` 和 `submission.json` 示例见快速开始。
 
-创建时通过资源绑定选择 Policy / Revision；资源全部未绑定时使用 Scene 默认激活修订，操作与规则见[资源绑定](../../examples/resource-bindings/README.zh-CN.md)。HTTP 调用方可以通过 `policyRevisionRef` 显式选择已发布修订或有效草稿。显式选择需要 Run scope 的修订选择权限；HTTP 管理接口将此权限授予配置的可信操作人，直接访问模式则授予本地操作人。当前 CLI 没有显式修订参数。
+创建时通过资源绑定选择 Policy / Revision；资源全部未绑定时使用 Scene 默认激活修订，操作与规则见[资源绑定](../../examples/resource-bindings/README.zh-CN.md)。HTTP 调用方可以通过 `policySelection.revisionId` 显式选择已发布修订或有效草稿。显式选择需要 Run scope 的修订选择权限；HTTP 管理接口将此权限授予配置的可信操作人，直接访问模式则授予本地操作人。当前 CLI 没有显式修订参数。
 
 测试草稿时，先通过 `GET /api/v1alpha1/policies/{policyId}/draft` 获取草稿 `id`，再创建 Run：
 
@@ -21,10 +21,18 @@ POST /runtime/v1alpha1/runs
 Idempotency-Key: test-draft-1
 Content-Type: application/json
 
-{"sceneKey":"recovery","changeSet":{},"policyRevisionRef":{"policyRevisionId":"<draft-id>"}}
+{"sceneKey":"recovery","changeSet":{},"policySelection":{"revisionId":"<draft-id>"}}
 ```
 
-也可调用 `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`，提交 `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`，然后创建带匹配 `resources`、不带 `policyRevisionRef` 的 Run。`allowDraft` 只用于允许创建指向草稿的固定绑定；在可信操作人模式下，调用人还须是该 Policy 的维护者。省略 `allowDraft` 时，绑定草稿会被拒绝。未绑定资源和跟随激活修订的绑定仍选择已发布修订。创建 Run 时草稿必须有效；Run 冻结当时的 YAML、规范化 Spec 和摘要，草稿本身仍可继续编辑，后续编辑或发布不会改变已有 Run 的评估输入。
+也可调用 `PUT /api/v1alpha1/scenes/{key}/bindings/{kind}/{resourceId}`，提交 `{"policyId":"<policy-id>","policyRevisionId":"<draft-id>","allowDraft":true}`，然后创建带匹配 `policySelection.resources`、不带 `policySelection.revisionId` 的 Run。`allowDraft` 只用于允许创建指向草稿的固定绑定；在可信操作人模式下，调用人还须是该 Scene 或祖先资源的管理员。省略 `allowDraft` 时，绑定草稿会被拒绝。未绑定资源和跟随激活修订的绑定仍选择已发布修订。创建 Run 时草稿必须有效；Run 冻结当时的 YAML、规范化 Spec 和摘要，草稿本身仍可继续编辑，后续编辑或发布不会改变已有 Run 的评估输入。
+
+创建请求还可独立传入顶层 `references`，每项仅含 `kind`、`id`。最多 100 个不同的 `(kind, id)`；它们只用于冻结关联和反查，不参与策略选择、所有权或授权判断。v1alpha1 已删除旧的顶层 `resources` 和 `policyRevisionRef`；升级前调用方需迁移到 `policySelection`，旧字段会返回 400。
+
+例如，用绑定候选和独立的外部对象引用创建 Run：
+
+```json
+{"sceneKey":"recovery","changeSet":{},"policySelection":{"resources":[{"kind":"application","id":"app-1"}]},"references":[{"kind":"release","id":"release-1"}]}
+```
 
 ```sh
 guardrailctl run create \
@@ -34,8 +42,12 @@ guardrailctl run create \
 guardrailctl run get run_EXAMPLE
 guardrailctl run wait run_EXAMPLE
 guardrailctl run list \
-  --scene recovery --status FINISHED --limit 20
+  --scene recovery --status FINISHED --limit 20 \
+  --reference-kind release --reference-id release-1
 ```
+
+创建时使用 `guardrailctl run create --resources ./binding-candidates.json` 指定绑定候选，用 `--references ./references.json` 指定外部对象数组。列表可同时传入 `--reference-kind` 与 `--reference-id` 按对象反查；HTTP 列表接口对应 `referenceKind` 与 `referenceId` 查询参数。
+控制台的应用筛选使用 `referenceKind=app` 和 `referenceId`。两个 Run 列表接口都支持 `result=PASS|BLOCKED|UNKNOWN` 精确筛选最终结论。未逾期的 OPEN Run 尚无最终结论；逾期的 OPEN Run 有效状态为 EXPIRED，会匹配 `UNKNOWN`。
 
 Run 列表返回有界摘要，包含 `changeSetDigest`，不包含可能很大的 `changeSet`。使用 `run get` 或 `GET /runtime/v1alpha1/runs/{runId}` 读取单个 Run 的完整不可变 ChangeSet。
 

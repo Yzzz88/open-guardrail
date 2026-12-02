@@ -20,6 +20,13 @@ func (s *Service) GetPolicy(ctx context.Context, scope Scope, id string) (Policy
 	}
 	return s.repository.GetPolicy(ctx, scope, id)
 }
+func (s *Service) RenamePolicy(ctx context.Context, scope Scope, id, name string) (Policy, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
+		return Policy{}, ErrInvalid
+	}
+	return s.repository.RenamePolicy(ctx, scope, id, name)
+}
 func (s *Service) GetPolicyRevision(ctx context.Context, scope Scope, id string) (PolicyRevision, error) {
 	revision, err := s.repository.GetPolicyRevision(ctx, scope, id)
 	if err != nil {
@@ -39,11 +46,23 @@ func (s *Service) ListPolicyRevisions(ctx context.Context, scope Scope, policyID
 	}
 	return s.repository.ListPolicyRevisions(ctx, scope, policyID, pageSize, before)
 }
-func (s *Service) CreatePolicy(ctx context.Context, scope Scope, sceneKey, name, specKey, key string, refs ...resource.Reference) (Policy, bool, error) {
+func (s *Service) CreatePolicy(ctx context.Context, scope Scope, sceneKey, name, key string, refs ...resource.Reference) (Policy, bool, error) {
+	return s.CreatePolicyWithSource(ctx, scope, sceneKey, name, key, PolicySource{}, refs...)
+}
+func (s *Service) CreatePolicyWithSource(ctx context.Context, scope Scope, sceneKey, name, key string, source PolicySource, refs ...resource.Reference) (Policy, bool, error) {
+	if !source.Valid() {
+		return Policy{}, false, ErrInvalid
+	}
 	if len(refs) > 0 && (len(refs) != 1 || !refs[0].Valid()) {
 		return Policy{}, false, ErrInvalid
 	}
-	return s.repository.CreatePolicy(ctx, scope, sceneKey, name, specKey, key, refs...)
+	return s.repository.CreatePolicyWithSource(ctx, scope, sceneKey, name, key, source, refs...)
+}
+func (s *Service) SetPolicySource(ctx context.Context, scope Scope, policyID string, source PolicySource) (Policy, error) {
+	if !source.Valid() {
+		return Policy{}, ErrInvalid
+	}
+	return s.repository.SetPolicySource(ctx, scope, policyID, source)
 }
 func (s *Service) GetPolicyDraft(ctx context.Context, scope Scope, id string) (PolicyRevision, error) {
 	if err := s.checkPolicyRead(ctx, scope, id); err != nil {
@@ -70,6 +89,16 @@ func (s *Service) UpdateScene(ctx context.Context, scope Scope, sceneKey string,
 	}
 	return s.repository.UpdateScene(ctx, scope, sceneKey, ttl, plugins)
 }
+func (s *Service) RenameScene(ctx context.Context, scope Scope, sceneKey, name string) (SceneModel, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
+		return SceneModel{}, ErrInvalid
+	}
+	return s.repository.RenameScene(ctx, scope, sceneKey, name)
+}
+func (s *Service) DeleteScene(ctx context.Context, scope Scope, sceneKey string) error {
+	return s.repository.DeleteScene(ctx, scope, sceneKey)
+}
 func (s *Service) SetPolicyArchived(ctx context.Context, scope Scope, id string, archived bool) (Policy, error) {
 	return s.repository.SetPolicyArchived(ctx, scope, id, archived)
 }
@@ -81,7 +110,11 @@ func (s *Service) checkPolicyRead(ctx context.Context, scope Scope, policyID str
 	if err != nil {
 		return err
 	}
-	if !p.CanMaintain(scope.ActorID) {
+	allowed, err := s.repository.CanAdmin(ctx, scope.ActorID, PolicyChain(scope, p.SceneKey, p.ID))
+	if err != nil {
+		return err
+	}
+	if !allowed {
 		return ErrForbidden
 	}
 	return nil
