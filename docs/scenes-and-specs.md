@@ -106,7 +106,8 @@ management lookup by Revision ID can read either state. See the
 - `PATCH /api/v1alpha1/scenes/{key}`: send `name` alone to rename the Scene without changing its key; do not combine `name` with `runTtlSeconds` or `plugins`. Changes to `runTtlSeconds` affect future Runs only.
 
 A Policy can be archived and restored, but the default Policy must be changed
-before archiving it. Published Revisions and existing Runs remain intact.
+and any resource bindings pointing to it must be removed before archiving it.
+Published Revisions and existing Runs remain intact.
 Archived Policies cannot be edited, published, activated or used to create Runs.
 An existing Draft remains readable while its Policy is archived. Archiving does
 not delete or publish the Draft; restoring the Policy allows editing and

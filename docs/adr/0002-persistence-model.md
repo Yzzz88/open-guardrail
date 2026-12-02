@@ -16,8 +16,9 @@ requiring SQLite 3.38+ (satisfied by the embedded `modernc.org/sqlite`).
 Duration fields such as `run_ttl_seconds` remain integer seconds. API time
 fields continue to use Unix seconds. SQLite deployments must keep the process
 local timezone stable across writes and reads. Timezone-less columns cannot
-disambiguate repeated wall times during a daylight-saving transition; use a
-zone without such transitions. First-version checks for a new database are in
+disambiguate repeated wall times during a daylight-saving transition, and a
+Run spanning a DST jump will fail the SQLite `unixepoch()` `CHECK` constraint;
+use a zone without such transitions. First-version checks for a new database are in
 [`../operations/local-datetime-cutover.md`](../operations/local-datetime-cutover.md).
 
 Public identifiers remain stable unique business columns:

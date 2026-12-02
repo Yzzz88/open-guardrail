@@ -6,7 +6,9 @@ version with a new database. API timestamps are Unix seconds.
 ## SQLite
 
 Choose and keep a stable process timezone. For SQLite's timezone-less
-`DATETIME` columns, use a zone without daylight-saving transitions. For
+`DATETIME` columns, use a zone without daylight-saving transitions (otherwise
+Runs whose deadline crosses a DST transition will fail SQLite's `unixepoch()`
+`CHECK` constraint and wall-clock deadline arithmetic). For
 example, start the service with `TZ=UTC ./open-guardrail serve --data-dir ./data`
 from a native archive. Create a Run through the CLI or API, then inspect the
 database with `sqlite3`:

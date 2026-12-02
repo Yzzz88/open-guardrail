@@ -90,7 +90,8 @@ func (s *Service) UpdateScene(ctx context.Context, scope Scope, sceneKey string,
 	return s.repository.UpdateScene(ctx, scope, sceneKey, ttl, plugins)
 }
 func (s *Service) RenameScene(ctx context.Context, scope Scope, sceneKey, name string) (SceneModel, error) {
-	if strings.TrimSpace(name) == "" || len([]rune(name)) > 100 {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
 		return SceneModel{}, ErrInvalid
 	}
 	return s.repository.RenameScene(ctx, scope, sceneKey, name)

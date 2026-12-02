@@ -140,4 +140,26 @@ func testResourceAdminInheritanceAndIsolation(t *testing.T, driver string) {
 	if ok, err := service.CanAdmin(ctx, policyAdmin, spec.PolicyChain(owner, "recovery", first.Policy.ID)); err != nil || !ok {
 		t.Fatalf("policy admin denied: %v %v", ok, err)
 	}
+	var platformAuditCount int
+	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type='resource_admins_updated' AND resource_type='platform' AND workspace_id IS NULL AND project_id IS NULL").Scan(&platformAuditCount); err != nil || platformAuditCount != 1 {
+		t.Fatalf("platform audit scope not null: count=%d err=%v", platformAuditCount, err)
+	}
+	var workspaceAuditCount int
+	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type='resource_admins_updated' AND resource_type='workspace' AND workspace_id IS NOT NULL AND project_id IS NULL").Scan(&workspaceAuditCount); err != nil || workspaceAuditCount != 1 {
+		t.Fatalf("workspace audit scope mismatch: count=%d err=%v", workspaceAuditCount, err)
+	}
+	for _, tc := range []struct {
+		eventType    string
+		resourceType string
+		want         int
+	}{
+		{"resource_admins_updated", "project", 1},
+		{"resource_admins_updated", "scene", 1},
+		{"policy_maintainers_updated", "policy", 2},
+	} {
+		var count int
+		if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_event WHERE event_type=$1 AND resource_type=$2 AND workspace_id IS NOT NULL AND project_id IS NOT NULL", tc.eventType, tc.resourceType).Scan(&count); err != nil || count != tc.want {
+			t.Fatalf("%s audit scope mismatch: count=%d want=%d err=%v", tc.resourceType, count, tc.want, err)
+		}
+	}
 }

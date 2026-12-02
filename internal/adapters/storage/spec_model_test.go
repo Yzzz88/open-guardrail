@@ -162,7 +162,7 @@ func testPolicyLifecycleTransactionsBackend(t *testing.T, store *Store) {
 	if err != nil || ttl.RunTTLSeconds != 604800 {
 		t.Fatalf("ttl=%+v err=%v", ttl, err)
 	}
-	renamed, err := repo.RenameScene(ctx, scope, "recovery", "Renamed recovery")
+	renamed, err := repo.RenameScene(ctx, scope, "recovery", "  Renamed recovery  ")
 	if err != nil || renamed.Key != "recovery" || renamed.Name != "Renamed recovery" {
 		t.Fatalf("rename=%+v err=%v", renamed, err)
 	}

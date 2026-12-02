@@ -212,7 +212,15 @@
   }
 
   function updateCount() {
-    el("run-count").textContent = loaded ? (document.documentElement.lang === "zh-CN" ? `本页 ${items.length} 条` : `${items.length} on this page`) : "";
+    const scene = el("run-scene-filter").value.trim();
+    const heading = el("run-scene-heading");
+    if (scene) {
+      heading.removeAttribute("data-i18n");
+      heading.textContent = scene;
+    } else {
+      setText(heading, "allScenes");
+    }
+    el("run-count").textContent = loaded ? t("runsOnPage").replace("{count}", String(items.length)) : "";
   }
 
   function listPath(cursor) {

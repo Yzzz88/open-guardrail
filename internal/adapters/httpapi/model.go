@@ -268,7 +268,8 @@ func (s *server) modelSceneRoute(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func validName(value string) bool {
-	return utf8.ValidString(value) && strings.TrimSpace(value) != "" && utf8.RuneCountInString(value) <= 100
+	trimmed := strings.TrimSpace(value)
+	return utf8.ValidString(value) && trimmed != "" && utf8.RuneCountInString(trimmed) <= 100
 }
 func (s *server) modelPolicyRoute(w http.ResponseWriter, r *http.Request) {
 	scope, ok := s.specScope(w, r)

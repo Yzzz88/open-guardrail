@@ -35,7 +35,7 @@ function page() {
     },
     window: {scrollTo() {}},
     setText(node, key) { node.textContent = key; node.dataset.i18n = key; },
-    t(key) { return key === "viewRunLabel" ? "View Run {id}" : key; },
+    t(key) { return {viewRunLabel: "View Run {id}", runsOnPage: "{count} on this page"}[key] || key; },
     show(name) { if (name === "login") ctx.window.RunUI.setAvailable(false); },
     AbortSignal, Date, JSON, URLSearchParams, encodeURIComponent, TextEncoder,
     fetch: async url => {
@@ -56,10 +56,13 @@ function page() {
 test("filters and cursor navigation use management Run endpoints", async () => {
   const p = page(); p.ctx.window.RunUI.setAvailable(true); p.ctx.window.RunUI.show(); await settle();
   assert.equal(p.elements.get("run-rows").children.length, 1);
+  assert.equal(p.elements.get("run-scene-heading").textContent, "allScenes");
+  assert.equal(p.elements.get("run-count").textContent, "1 on this page");
   assert.equal(p.elements.get("next-runs").disabled, false);
   p.elements.get("run-scene-filter").value = "recovery";
   p.elements.get("run-status-filter").value = "FINISHED";
   await p.elements.get("apply-run-filters").handlers.click();
+  assert.equal(p.elements.get("run-scene-heading").textContent, "recovery");
   assert.ok(p.calls.at(-1).includes("sceneKey=recovery"));
   assert.ok(p.calls.at(-1).includes("status=FINISHED"));
   await p.elements.get("next-runs").handlers.click();

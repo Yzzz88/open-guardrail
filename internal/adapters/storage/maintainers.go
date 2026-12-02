@@ -223,7 +223,14 @@ func setResourceAdmins(ctx context.Context, tx *sql.Tx, driver driverDefinition,
 	if target.ResourceType == spec.ResourcePolicy {
 		event = "policy_maintainers_updated"
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id,details_json) VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,$6,$7,$8)", event, scope.ActorID, scope.WorkspaceID, scope.ProjectID, driver.storedTime(now), target.ResourceType, target.ResourceID, string(details)); err != nil {
+	auditWorkspace, auditProject := scope.WorkspaceID, scope.ProjectID
+	switch target.ResourceType {
+	case spec.ResourcePlatform:
+		auditWorkspace, auditProject = "", ""
+	case spec.ResourceWorkspace:
+		auditProject = ""
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO audit_event(event_type,actor_id,workspace_id,project_id,occurred_at,resource_type,resource_id,details_json) VALUES($1,$2,(SELECT id FROM workspace WHERE workspace_id=$3),(SELECT id FROM project WHERE project_id=$4),$5,$6,$7,$8)", event, scope.ActorID, auditWorkspace, auditProject, driver.storedTime(now), target.ResourceType, target.ResourceID, string(details)); err != nil {
 		return nil, specError(err)
 	}
 	return after, nil
