@@ -17,6 +17,15 @@ job's SCM trust, worker isolation, artifact permissions, and recovery process.
 
 ## Prerequisites
 
+The outer-Agent handoff requires a POSIX filesystem that enforces private
+directory mode `0700` and credential/key mode `0600`, such as a suitable local
+filesystem on Linux or macOS. Native Windows permission bits do not provide this
+contract; the client refuses to start rather than generating a private key in a
+directory whose privacy it cannot verify. Windows ACL support is not implemented
+by this demo. The native permission assertions run on POSIX; Windows tests verify
+refusal before key generation or a Jenkins request. Ciphertext replacement and
+other platform-independent behavior remain tested on Windows.
+
 ## Agent walkthrough
 
 From the repository root, choose a fresh private directory for each build:
