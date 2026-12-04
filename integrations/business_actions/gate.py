@@ -17,7 +17,9 @@ def execute_with_run(cli, server, run_id, scene, change_set, execute):
     Neither assessment output nor a cached Run is accepted as a decision source.
     Provider failures propagate: an uncertain send/refund must not be retried here.
     """
-    if not run_id or not scene or not isinstance(change_set, dict) or not change_set:
+    if (any(not isinstance(value, str) or not value.strip()
+            for value in (cli, server, run_id, scene))
+            or not isinstance(change_set, dict) or not change_set):
         raise GateDenied("An exact Run, Scene and nonempty changeSet are required")
     try:
         expected = json.dumps(change_set, sort_keys=True, allow_nan=False)

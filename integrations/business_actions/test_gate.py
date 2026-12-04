@@ -29,6 +29,19 @@ class BusinessActionGateTest(unittest.TestCase):
                                                self.execute)
         return result, command
 
+    def test_invalid_command_arguments_are_denied_before_read(self):
+        for index in range(4):
+            for value in (None, "", "  ", 42):
+                args = ["guardrailctl", "https://guardrail.example.test",
+                        "run_test", "outbound-comms", self.payload, self.execute]
+                args[index] = value
+                with self.subTest(index=index, value=value):
+                    with mock.patch.object(gate.subprocess, "run") as command:
+                        with self.assertRaises(gate.GateDenied):
+                            gate.execute_with_run(*args)
+                        command.assert_not_called()
+        self.execute.assert_not_called()
+
     def test_current_allow_executes_exact_action_once(self):
         result, command = self.invoke()
         self.assertEqual(result, {"providerId": "message-42"})

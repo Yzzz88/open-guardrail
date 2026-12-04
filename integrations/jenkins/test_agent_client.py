@@ -1,6 +1,7 @@
 """Contract tests for the outer Agent client; no Jenkins or model is contacted."""
 
 import json
+import os
 from io import BytesIO
 from urllib.error import HTTPError
 import stat
@@ -16,6 +17,7 @@ from integrations.recovery_agent.test_gate import snapshot
 
 
 class AgentClientTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "requires native POSIX private-directory and file modes")
     def test_start_passes_only_public_key_and_case(self):
         with tempfile.TemporaryDirectory() as root:
             work = Path(root) / "private"
@@ -37,6 +39,19 @@ class AgentClientTest(unittest.TestCase):
             self.assertNotIn(b"private-test-key", request.call_args.kwargs["data"])
             self.assertNotIn(b"GUARDRAIL_URL", request.call_args.kwargs["data"])
             self.assertEqual(stat.S_IMODE((work / "agent-identity.txt").stat().st_mode), 0o600)
+
+    @unittest.skipUnless(os.name == "nt", "native Windows permission boundary")
+    def test_start_refuses_windows_before_creating_identity_or_contacting_jenkins(self):
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root) / "private"
+            with mock.patch.object(agent_client.gate, "command") as command, \
+                 mock.patch.object(agent_client, "jenkins_request") as request:
+                with self.assertRaisesRegex(ValueError, "private work directory must have mode 0700"):
+                    agent_client.start(SimpleNamespace(job_url="https://jenkins.example/job/demo",
+                                                       case="healthy", work_dir=str(work)))
+            command.assert_not_called()
+            request.assert_not_called()
+            self.assertEqual(list(work.iterdir()), [])
 
     def test_start_requires_a_fresh_work_directory(self):
         with tempfile.TemporaryDirectory() as root:
@@ -116,7 +131,8 @@ class AgentClientTest(unittest.TestCase):
                  mock.patch.object(agent_client.gate, "command", side_effect=fake_command):
                 agent_client.receive(SimpleNamespace(work_dir=str(work), timeout_seconds=10))
             self.assertEqual((work / "gate-envelope.age").read_bytes(), b"fresh ciphertext")
-            self.assertEqual(stat.S_IMODE((work / "gate-envelope.age").stat().st_mode), 0o600)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE((work / "gate-envelope.age").stat().st_mode), 0o600)
 
     def test_receive_preserves_previous_envelope_if_atomic_replace_fails(self):
         with tempfile.TemporaryDirectory() as root:

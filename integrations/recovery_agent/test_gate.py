@@ -1,6 +1,9 @@
 """Contract tests for the shared Recovery gate; no model or service is called."""
 
 import json
+import os
+import subprocess
+import sys
 from io import BytesIO
 from pathlib import Path
 import tempfile
@@ -19,6 +22,29 @@ def snapshot(observation, verdict="PASS", summary="Healthy"):
 
 
 class RecoveryGateTest(unittest.TestCase):
+    def test_command_preserves_utf8_output_and_input_under_legacy_locale(self):
+        expected = json.dumps({"summary": "课件核验完成 📚"}, ensure_ascii=False)
+        for echo_input in (False, True):
+            with self.subTest(echo_input=echo_input):
+                child = ("import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())" if echo_input
+                         else f"import sys; sys.stdout.buffer.write({expected!r}.encode('utf-8'))")
+                script = (
+                    "import json, locale, sys\n"
+                    "from unittest import mock\n"
+                    "from integrations.recovery_agent import gate\n"
+                    "target = 'locale.getencoding' if hasattr(locale, 'getencoding') else 'locale.getpreferredencoding'\n"
+                    "with mock.patch(target, return_value='cp1252'):\n"
+                    f"    result = gate.command(sys.executable, '-c', {child!r}, "
+                    f"input_text={expected!r} if {echo_input!r} else None)\n"
+                    "print(json.dumps(result))\n"
+                )
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c", script], cwd=gate.ROOT,
+                    env={**os.environ, "PYTHONUTF8": "0"},
+                    capture_output=True, text=True, encoding="utf-8", check=True,
+                )
+                self.assertEqual(json.loads(result.stdout), expected)
+
     def test_summary_limits_match_submission_contract(self):
         observation = {"ready": True}
         submission = snapshot(observation)

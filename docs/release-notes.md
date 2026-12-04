@@ -5,6 +5,10 @@
 - Add outbound-message and refund reference Specs and a Python execution-side
   callback gate requiring a current ALLOW bound to the exact Scene and action.
 
+
+- Recovery adapters exchange command input and output as UTF-8 so Chinese and
+  other non-ASCII evidence remains unchanged under non-UTF-8 system locales.
+
 - `POST /api/v1alpha1/scenes/{key}/policies` (`CreatePolicyRequest`) no longer
   accepts the removed `specKey` field; callers still sending `specKey` will
   receive `400 INVALID_ARGUMENT`. Legacy `specKey` idempotency retry formats
